@@ -1,5 +1,7 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import axios from 'axios';
+import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
+import { apiUrl } from '../api';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { db } from '../firebase';
 import './AdminDashboard.css';
@@ -55,7 +57,7 @@ const compressImage = (file) => {
 };
 
 function AdminDashboard() {
-  const { logout } = useAdminAuth();
+  const { logout, token } = useAdminAuth();
   const [activeTab, setActiveTab] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -119,17 +121,18 @@ function AdminDashboard() {
   const handleSaveAll = async () => {
     setIsSaving(true);
     try {
-      await setDoc(doc(db, "birthdayContent", "phase2"), { questions: tumblers });
-      await setDoc(doc(db, "birthdayContent", "phase3"), { photos: orbitPhotos, bgMusic: bgMusic });
-      await setDoc(doc(db, "birthdayContent", "phase4"), { text: poemLines });
-      await setDoc(doc(db, "birthdayContent", "phase5"), { checkpoints: checkpoints }); 
-      
-      // NEW: Save Phase 6 Video Link
-      await setDoc(doc(db, "birthdayContent", "phase6"), { url: videoUrl });
+      const headers = { Authorization: `Bearer ${token}` };
+      await Promise.all([
+        axios.put(apiUrl('/api/admin/content/phase2'), { questions: tumblers }, { headers }),
+        axios.put(apiUrl('/api/admin/content/phase3'), { photos: orbitPhotos, bgMusic }, { headers }),
+        axios.put(apiUrl('/api/admin/content/phase4'), { text: poemLines }, { headers }),
+        axios.put(apiUrl('/api/admin/content/phase5'), { checkpoints }, { headers }),
+        axios.put(apiUrl('/api/admin/content/phase6'), { url: videoUrl }, { headers }),
+      ]);
 
       alert("All changes pushed to the live site! 🚀");
     } catch (error) {
-      alert(`Failed to save. Error: ${error.message}`);
+      alert(`Failed to save. Error: ${error.response?.data?.message || error.message}`);
     } finally {
       setIsSaving(false);
     }

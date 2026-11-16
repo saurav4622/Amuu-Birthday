@@ -7,9 +7,15 @@ import "./Phase2Keyhole.css";
 
 const normalize = (str) => (str || "").trim().toLowerCase();
 
+const DEFAULT_TUMBLERS = [
+  { id: 1, prompt: "Our official date ?? {DD/MM/YYYY}", answer: "29/06/2025" },
+  { id: 2, prompt: "The Song I dedicated to you ??", answer: "Darale Duaarey" },
+  { id: 3, prompt: "Name our dream place where we decided to have our Honeymoon.", answer: "Santorini" }
+];
+
 function Phase2Keyhole() {
   const navigate = useNavigate();
-  const [tumblers, setTumblers] = useState([]); 
+  const [tumblers, setTumblers] = useState(DEFAULT_TUMBLERS); 
   const [values, setValues] = useState({});
   const [isSolved, setIsSolved] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -17,14 +23,22 @@ function Phase2Keyhole() {
   // Fetch questions from Firebase
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "birthdayContent", "phase2"), (docSnap) => {
-      if (docSnap.exists()) {
-        const questions = docSnap.data().questions || [];
-        setTumblers(questions);
-        
-        const initialValues = {};
-        questions.forEach(t => initialValues[t.id] = "");
-        setValues(initialValues);
+      let questions = DEFAULT_TUMBLERS;
+      if (docSnap.exists() && Array.isArray(docSnap.data().questions) && docSnap.data().questions.length > 0) {
+        questions = docSnap.data().questions;
       }
+      setTumblers(questions);
+      
+      const initialValues = {};
+      questions.forEach(t => initialValues[t.id] = "");
+      setValues(initialValues);
+      setLoading(false);
+    }, (error) => {
+      console.warn("Failed to load Phase 2 questions from Firestore:", error.message);
+      setTumblers(DEFAULT_TUMBLERS);
+      const initialValues = {};
+      DEFAULT_TUMBLERS.forEach(t => initialValues[t.id] = "");
+      setValues(initialValues);
       setLoading(false);
     });
     return () => unsub();

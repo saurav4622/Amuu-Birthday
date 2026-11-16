@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import axios from 'axios';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { apiUrl } from '../api';
 
-const ADMIN_SESSION_KEY = 'adminSession';
+const ADMIN_TOKEN_KEY = 'adminToken';
 const AdminAuthContext = createContext();
 
 export const useAdminAuth = () => {
@@ -11,45 +13,69 @@ export const useAdminAuth = () => {
   return context;
 };
 
-const ADMIN_PASSWORD = 'admin123';
-
 export const AdminAuthProvider = ({ children }) => {
-  // REPAIR: Initialize as false to ensure the default state is 'Locked'
   const [isAdmin, setIsAdmin] = useState(false);
+  const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const session = localStorage.getItem(ADMIN_SESSION_KEY);
-    
-    // REPAIR: Explicitly check for 'true' string and set boolean
-    if (session === 'true') {
-      setIsAdmin(true);
-    } else {
-      setIsAdmin(false);
-    }
-    
-    // Crucial: Only set loading to false AFTER the check is done
-    setLoading(false);
+  const clearSession = useCallback(() => {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    setToken(null);
+    setIsAdmin(false);
   }, []);
 
-  const login = (password) => {
-    if (password === ADMIN_PASSWORD) {
-      localStorage.setItem(ADMIN_SESSION_KEY, 'true');
+  useEffect(() => {
+    localStorage.removeItem('adminSession');
+    const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+    if (!savedToken) {
+      setLoading(false);
+      return;
+    }
+
+    axios.post(apiUrl('/api/admin/verify-session'), null, {
+      headers: { Authorization: `Bearer ${savedToken}` },
+    }).then(() => {
+      setToken(savedToken);
+      setIsAdmin(true);
+    }).catch((error) => {
+      clearSession();
+      console.error('Admin session verification failed:', error.message);
+    }).finally(() => {
+      setLoading(false);
+    });
+  }, [clearSession]);
+
+  const login = async (password) => {
+    try {
+      const response = await axios.post(apiUrl('/api/admin/login'), { password });
+      localStorage.setItem(ADMIN_TOKEN_KEY, response.data.token);
+      setToken(response.data.token);
       setIsAdmin(true);
       return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.response?.data?.message || 'Unable to reach the admin login server.',
+      };
     }
-    return { success: false, message: 'Incorrect password' };
   };
 
-  const logout = () => {
-    localStorage.removeItem(ADMIN_SESSION_KEY);
-    setIsAdmin(false);
-    // Force a reload to clear any cached states if needed
+  const logout = async () => {
+    if (token) {
+      try {
+        await axios.post(apiUrl('/api/admin/logout'), null, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch (error) {
+        console.error('Admin logout error:', error.message);
+      }
+    }
+    clearSession();
     window.location.href = '/secret-admin/login';
   };
 
   return (
-    <AdminAuthContext.Provider value={{ isAdmin, login, logout, loading }}>
+    <AdminAuthContext.Provider value={{ isAdmin, token, login, logout, loading }}>
       {children}
     </AdminAuthContext.Provider>
   );

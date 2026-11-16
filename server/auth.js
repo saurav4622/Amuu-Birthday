@@ -1,65 +1,72 @@
-import dotenv from 'dotenv';
+import { createHash, randomInt } from 'node:crypto';
 import nodemailer from 'nodemailer';
+import { consumeOtp, deleteOtp, saveOtp } from './storage.js';
 
-dotenv.config();
-
-// In-memory storage for OTPs (in production, use Redis or a database)
-const otpStore = new Map();
+export const getCleanEmailPass = () => (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
 
 // Configure email transporter
-const createTransporter = () => {
-  return nodemailer.createTransport({
-    host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.EMAIL_PORT || '587'),
-    secure: false,
+export const createTransporter = () => {
+  const host = process.env.EMAIL_HOST || 'smtp.gmail.com';
+  const cleanPass = getCleanEmailPass();
+
+  const options = {
     auth: {
       user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
+      pass: cleanPass,
     },
-  });
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  };
+
+  if (host === 'smtp.gmail.com') {
+    options.service = 'gmail';
+  } else {
+    options.host = host;
+    options.port = parseInt(process.env.EMAIL_PORT || '587', 10);
+    options.secure = options.port === 465;
+  }
+
+  return nodemailer.createTransport(options);
 };
 
 // Generate a 6-digit OTP
 export const generateOTP = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return randomInt(100000, 1000000).toString();
 };
 
 // Send OTP via email
 export const sendOTP = async (email) => {
+  let otp;
+  let otpStored = false;
+
   try {
-    const otp = generateOTP();
-    
-    // Store OTP with expiration (5 minutes)
-    otpStore.set(email, {
-      otp,
-      expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
-    });
+    otp = generateOTP();
+    const otpHash = createHash('sha256').update(otp).digest('hex');
+    await saveOtp(email, otpHash, Date.now() + 5 * 60 * 1000);
+    otpStored = true;
+
+    const hasEmailConfig = Boolean(process.env.EMAIL_USER && getCleanEmailPass());
+    const isDevMode = (process.env.NODE_ENV !== 'production' && !hasEmailConfig) || process.env.ALLOW_DEV_OTP === 'true';
 
     // Development mode: Log OTP to console instead of sending email
-    const isDevMode = process.env.NODE_ENV === 'development' && !process.env.EMAIL_USER;
-    
     if (isDevMode) {
       console.log('\n🎉 ============================================');
       console.log('📧 OTP REQUESTED FOR:', email);
       console.log('🔑 YOUR OTP CODE IS:', otp);
       console.log('⏰ This OTP expires in 5 minutes');
+      console.log('💡 Running in development/demo mode');
       console.log('============================================\n');
-      return { success: true, message: `OTP generated! Check server console for the code.`, devMode: true, otp };
+      return { success: true, message: 'OTP generated! Check server console for the code.', devMode: true, otp };
     }
 
-    // Production mode: Send actual email
-    const transporter = createTransporter();
-    
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-      console.warn('⚠️  Email credentials not configured. Running in dev mode.');
-      console.log('\n🎉 ============================================');
-      console.log('📧 OTP REQUESTED FOR:', email);
-      console.log('🔑 YOUR OTP CODE IS:', otp);
-      console.log('⏰ This OTP expires in 5 minutes');
-      console.log('💡 To enable email sending, configure .env file');
-      console.log('============================================\n');
-      return { success: true, message: `OTP generated! Check server console for the code.`, devMode: true, otp };
+    if (!hasEmailConfig) {
+      await deleteOtp(email);
+      return { success: false, message: 'OTP email service is not configured on the server.' };
     }
+
+    // Send OTP by email when credentials are configured.
+    const transporter = createTransporter();
 
     const mailOptions = {
       from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
@@ -93,58 +100,35 @@ export const sendOTP = async (email) => {
 
     await transporter.sendMail(mailOptions);
     console.log(`✅ OTP email sent successfully to ${email}`);
-    return { success: true, message: 'OTP sent successfully' };
+    return { success: true, message: 'OTP sent successfully to ' + email };
   } catch (error) {
     console.error('❌ Error sending OTP:', error.message);
-    
-    // Fallback to dev mode if email fails
-    const storedData = otpStore.get(email);
-    if (storedData) {
+
+    // If running in development, allow OTP verification via console/response
+    if (process.env.NODE_ENV !== 'production' && otpStored) {
       console.log('\n🎉 ============================================');
-      console.log('📧 Email failed, but OTP is available:');
-      console.log('🔑 YOUR OTP CODE IS:', storedData.otp);
+      console.log('📧 Email failed, but OTP is available for testing:');
+      console.log('🔑 YOUR OTP CODE IS:', otp);
       console.log('⏰ This OTP expires in 5 minutes');
       console.log('============================================\n');
-      return { 
-        success: true, 
-        message: 'Email failed, but OTP generated. Check server console.', 
-        devMode: true, 
-        otp: storedData.otp 
+      return {
+        success: true,
+        message: 'Email failed (' + error.message + '), but OTP is generated for dev mode.',
+        devMode: true,
+        otp
       };
     }
-    
-    return { success: false, message: 'Failed to send OTP. Please check your email configuration.' };
+
+    if (otpStored) await deleteOtp(email);
+    return {
+      success: false,
+      message: 'Could not send verification email. Please check that SMTP credentials are valid, or contact the site administrator.'
+    };
   }
 };
 
 // Verify OTP
-export const verifyOTP = (email, otp) => {
-  const storedData = otpStore.get(email);
-  
-  if (!storedData) {
-    return { success: false, message: 'OTP not found. Please request a new one.' };
-  }
-
-  if (Date.now() > storedData.expiresAt) {
-    otpStore.delete(email);
-    return { success: false, message: 'OTP has expired. Please request a new one.' };
-  }
-
-  if (storedData.otp !== otp) {
-    return { success: false, message: 'Invalid OTP. Please try again.' };
-  }
-
-  // OTP verified successfully, remove it
-  otpStore.delete(email);
-  return { success: true, message: 'OTP verified successfully' };
+export const verifyOTP = async (email, otp) => {
+  const otpHash = createHash('sha256').update(otp).digest('hex');
+  return consumeOtp(email, otpHash);
 };
-
-// Clean up expired OTPs periodically
-setInterval(() => {
-  const now = Date.now();
-  for (const [email, data] of otpStore.entries()) {
-    if (now > data.expiresAt) {
-      otpStore.delete(email);
-    }
-  }
-}, 60 * 1000); // Run every minute

@@ -6,6 +6,7 @@ import './Login.css';
 const Login = () => {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [devOtp, setDevOtp] = useState('');
   const [step, setStep] = useState('email'); // 'email' or 'otp'
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -23,6 +24,9 @@ const Login = () => {
     
     if (result.success) {
       setMessage(result.message);
+      if (result.devMode && result.otp) {
+        setDevOtp(result.otp);
+      }
       setStep('otp');
     } else {
       setError(result.message);
@@ -50,6 +54,7 @@ const Login = () => {
   const handleBackToEmail = () => {
     setStep('email');
     setOtp('');
+    setDevOtp('');
     setError('');
     setMessage('');
   };
@@ -99,7 +104,13 @@ const Login = () => {
                 disabled={loading}
                 className="otp-input"
               />
-              <p className="otp-hint">Check your email ({email}) for the 6-digit code</p>
+              {devOtp ? (
+                <p className="otp-hint" style={{ color: '#e879f9', fontWeight: 'bold' }}>
+                  💡 Dev Code: {devOtp}
+                </p>
+              ) : (
+                <p className="otp-hint">Check your email ({email}) for the 6-digit code</p>
+              )}
             </div>
 
             {error && <div className="error-message">{error}</div>}

@@ -6,11 +6,20 @@ Perfect for testing! OTPs will be displayed in the server console.
 
 1. **Install dependencies:**
    ```bash
-   cd server && npm install
-   cd ../client && npm install
+   cd server
+   npm install
+   cd ../client
+   npm install
    ```
 
-2. **Start the servers:**
+2. **Configure local OTP mode (optional):**
+   ```bash
+   cd ../server
+   copy .env.example .env
+   ```
+   Leave `EMAIL_USER` and `EMAIL_PASS` empty to print OTPs in the backend terminal. Set `ADMIN_PASSWORD` to a private password to enable admin login. For admin content editing, also configure `FIREBASE_SERVICE_ACCOUNT_JSON` in `server/.env`.
+
+3. **Start the servers:**
    
    Terminal 1 (Backend):
    ```bash
@@ -24,7 +33,7 @@ Perfect for testing! OTPs will be displayed in the server console.
    npm run dev
    ```
 
-3. **Login:**
+4. **Login:**
    - Go to `http://localhost:3000`
    - Enter any email address
    - **Check the server console/terminal** for the OTP code
@@ -36,38 +45,7 @@ That's it! No email configuration needed for testing. 🎉
 
 ## Option 2: Production Mode (With Email)
 
-For actual email delivery:
-
-1. **Set up email configuration:**
-   ```bash
-   cd server
-   copy env.example .env
-   ```
-   
-   Edit `.env` with your email credentials:
-   ```env
-   EMAIL_HOST=smtp.gmail.com
-   EMAIL_PORT=587
-   EMAIL_USER=your-email@gmail.com
-   EMAIL_PASS=your-app-password
-   EMAIL_FROM=your-email@gmail.com
-   PORT=3001
-   NODE_ENV=development
-   ```
-
-2. **For Gmail:**
-   - Enable 2-Factor Authentication
-   - Generate App Password: https://myaccount.google.com/apppasswords
-   - Use the App Password (16 characters)
-
-3. **Test email configuration:**
-   ```bash
-   # Visit in browser or use curl:
-   curl http://localhost:3001/api/auth/test-email
-   ```
-
-4. **Start servers and login:**
-   - OTPs will now be sent to your email inbox
+For a production deployment, follow the production checklist in [SETUP.md](./SETUP.md). The deployed backend requires valid SMTP credentials, a Firebase service account, a 16+ character admin password, and the frontend origin. The old hardcoded admin password has been removed; configure a new password before deploying.
 
 ---
 
@@ -79,7 +57,7 @@ For actual email delivery:
 
 **Email not working?**
 - Verify `.env` file exists in `server/` folder
-- Check email credentials are correct
+- Check email credentials are correct. For Gmail, use a current App Password; update `EMAIL_USER` and `EMAIL_PASS` in the deployed backend's environment settings as well.
 - For Gmail: Use App Password, not regular password
 - Test with: `GET http://localhost:3001/api/auth/test-email`
 
@@ -87,13 +65,21 @@ For actual email delivery:
 - Change `PORT` in `.env` file
 - Update `vite.config.js` proxy target if needed
 
+**Production email is failing?**
+- Check the backend's `GET /api/auth/test-email` endpoint and Vercel logs.
+- For Gmail, use a current App Password. Update the credentials in the deployed backend environment and redeploy.
+
 ---
 
 ## Pages Available
 
-- `/login` - Login page
-- `/dashboard` - Main birthday card
-- `/gallery` - Photo gallery
-- `/messages` - Special messages
+- `/login` - Entry point and email OTP login
+- `/intro` - Phase 1: Interactive Knock-Knock & Celebration
+- `/keyhole` - Phase 2: Memory Tumbler Puzzle
+- `/orbit` - Phase 3: 3D Photo Sphere Orbit
+- `/whispers` - Phase 4: Heartfelt Whispers & Poem
+- `/stars` - Phase 5: 3D Celestial Timeline & Constellations
+- `/wishes` - Phase 6: Video Wishes
+- `/secret-admin/login` - Secret Admin Login & Content Dashboard
 
 Enjoy your birthday app! 🎂🎉✨

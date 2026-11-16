@@ -38,7 +38,7 @@ Birthday-Project/
 │   │   ├── pages/          # Phase pages + Auth views
 │   │   └── App.jsx         # App routing
 ├── server/                 # Node.js Express Backend
-│   ├── env.example         # Environment template
+│   ├── .env.example        # Environment template
 │   └── server.js           # Express API and routes
 └── README.md               # Project documentation
 ```
@@ -66,9 +66,10 @@ npm install
 
 ### 2. Environment Configuration
 
-1. Create a `.env` in the `server` directory based on `env.example`.
-2. Configure **Email Credentials** (e.g. Gmail App Passwords) for sending login OTPs.
-3. Configure **Firebase Credentials** for any backend operations.
+1. Create a `.env` in the `server` directory based on `.env.example`.
+2. Set `ADMIN_PASSWORD` locally; set a unique password of at least 16 characters for production.
+3. Configure valid **Email Credentials** (for example, a Gmail App Password) to deliver OTPs. Leave them empty in local development to print OTPs in the backend terminal.
+4. Configure `FIREBASE_SERVICE_ACCOUNT_JSON` for persistent production OTP/session storage and admin content writes.
 
 ### 3. Running Development Servers
 
@@ -84,7 +85,7 @@ npm start # or npm run dev
 cd client
 npm run dev
 ```
-*(Runs on Vite's default port, likely http://localhost:5173)*
+*(Runs at http://localhost:3000)*
 
 ## 🔒 Access Roles
 

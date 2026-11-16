@@ -1,8 +1,11 @@
+import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { sendOTP, verifyOTP } from './auth.js';
+import { createTransporter, getCleanEmailPass, sendOTP, verifyOTP } from './auth.js';
+import { createSession, deleteSession, findSession, saveBirthdayContent } from './storage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,64 +13,108 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-// Middleware
-app.use(cors());
-app.use(express.json());
+// Default trusted origins including Firebase Hosting and local dev
+const DEFAULT_ORIGINS = [
+  'https://annu-birthday-project.web.app',
+  'https://annu-birthday-project.firebaseapp.com',
+  'https://amuu-birthday.vercel.app',
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5173',
+];
 
-// In-memory session storage (in production, use Redis or JWT tokens)
-const sessions = new Map();
+const CUSTOM_ORIGINS = (process.env.CLIENT_ORIGIN || '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const ALLOWED_ORIGINS = Array.from(new Set([...DEFAULT_ORIGINS, ...CUSTOM_ORIGINS]));
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const CONTENT_PHASES = new Set(['phase2', 'phase3', 'phase4', 'phase5', 'phase6']);
+
+if (!ADMIN_PASSWORD && process.env.NODE_ENV === 'production') {
+  console.warn('⚠️ ADMIN_PASSWORD is not set. Admin authentication endpoints will return 503.');
+}
+
+// Middleware
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    const normalizedOrigin = origin.replace(/\/+$/, '');
+    if (ALLOWED_ORIGINS.includes(normalizedOrigin) || process.env.NODE_ENV !== 'production') {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin ${origin} is not allowed by CORS.`));
+  },
+  credentials: true,
+}));
+
+app.use(express.json({ limit: '2mb' }));
+
+const isSameSecret = (candidate, expected) => {
+  if (!candidate || !expected) return false;
+  const candidateHash = createHash('sha256').update(candidate).digest();
+  const expectedHash = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(candidateHash, expectedHash);
+};
+
+const issueSession = async (email, role) => {
+  const token = randomBytes(32).toString('hex');
+  await createSession({ token, email, role, expiresAt: Date.now() + SESSION_TTL_MS });
+  return token;
+};
+
+const getAuthorizedSession = async (req, role) => {
+  const authorization = req.get('authorization') || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  if (!token) return null;
+
+  const session = await findSession(token);
+  return session?.role === role ? { ...session, token } : null;
+};
+
+const asyncRoute = (handler) => (req, res, next) => {
+  Promise.resolve(handler(req, res, next)).catch(next);
+};
 
 // Authentication Routes
-app.post('/api/auth/request-otp', async (req, res) => {
-  const { email } = req.body;
+app.post('/api/auth/request-otp', asyncRoute(async (req, res) => {
+  const { email } = req.body || {};
 
-  if (!email || !email.includes('@')) {
-    return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+  if (typeof email !== 'string' || !email.includes('@')) {
+    return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
   }
 
-  const result = await sendOTP(email);
+  const normalizedEmail = email.trim().toLowerCase();
+  const result = await sendOTP(normalizedEmail);
   
   if (result.success) {
-    if (result.devMode) {
-      res.json({ 
-        success: true, 
-        message: `OTP generated! Check the server console/terminal for your OTP code.`,
-        devMode: true 
-      });
-    } else {
-      res.json({ success: true, message: `OTP sent to ${email}. Please check your inbox!` });
-    }
+    res.json(result);
   } else {
     res.status(500).json(result);
   }
-});
+}));
 
 // Test email configuration endpoint
-app.get('/api/auth/test-email', async (req, res) => {
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+app.get('/api/auth/test-email', asyncRoute(async (req, res) => {
+  const hasUser = Boolean(process.env.EMAIL_USER);
+  const hasPass = Boolean(getCleanEmailPass());
+
+  if (!hasUser || !hasPass) {
     return res.json({
       success: false,
       configured: false,
-      message: 'Email not configured. Running in development mode. OTPs will be logged to console.',
-      instruction: 'To enable email, create a .env file in the server folder with EMAIL_USER and EMAIL_PASS'
+      message: 'Email credentials not fully configured. Running in development/demo mode.',
+      instruction: 'To enable email delivery, set EMAIL_USER and EMAIL_PASS in your environment settings.'
     });
   }
 
   try {
-    const nodemailer = (await import('nodemailer')).default;
-    const transporter = nodemailer.createTransport({
-      host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-      port: parseInt(process.env.EMAIL_PORT || '587'),
-      secure: false,
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-    });
-
-    // Test connection
+    const transporter = createTransporter();
     await transporter.verify();
-    
+
     res.json({
       success: true,
       configured: true,
@@ -75,72 +122,92 @@ app.get('/api/auth/test-email', async (req, res) => {
       email: process.env.EMAIL_USER
     });
   } catch (error) {
+    console.error('Email configuration check failed:', error.message);
     res.status(500).json({
       success: false,
       configured: true,
-      message: 'Email configuration error: ' + error.message,
-      instruction: 'Please check your EMAIL_USER and EMAIL_PASS in .env file'
+      message: `Email configuration error: ${error.message}`,
+      instruction: 'Please check your EMAIL_USER and EMAIL_PASS. For Gmail, generate an App Password at https://myaccount.google.com/apppasswords.'
     });
   }
-});
+}));
 
-app.post('/api/auth/verify-otp', (req, res) => {
-  const { email, otp } = req.body;
+app.post('/api/auth/verify-otp', asyncRoute(async (req, res) => {
+  const { email, otp } = req.body || {};
 
-  if (!email || !otp) {
-    return res.status(400).json({ success: false, message: 'Email and OTP are required' });
+  if (typeof email !== 'string' || typeof otp !== 'string' || !/^\d{6}$/.test(otp)) {
+    return res.status(400).json({ success: false, message: 'Valid email and 6-digit OTP are required.' });
   }
 
-  const result = verifyOTP(email, otp);
+  const result = await verifyOTP(email.trim().toLowerCase(), otp);
 
   if (result.success) {
-    // Create a session token (simple implementation)
-    const sessionToken = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-    sessions.set(sessionToken, {
-      email,
-      createdAt: Date.now(),
-    });
-
+    const sessionToken = await issueSession(email.trim().toLowerCase(), 'user');
     res.json({
       success: true,
       message: 'Login successful!',
       token: sessionToken,
-      email,
+      email: email.trim().toLowerCase(),
     });
   } else {
     res.status(401).json(result);
   }
-});
+}));
 
-app.post('/api/auth/verify-session', (req, res) => {
-  const { token } = req.body;
+app.post('/api/auth/verify-session', asyncRoute(async (req, res) => {
+  const token = req.body?.token;
+  const session = token ? await findSession(token) : await getAuthorizedSession(req, 'user');
+  if (!session || session.role !== 'user') {
+    return res.status(401).json({ success: false, message: 'Invalid or expired session.' });
+  }
+  return res.json({ success: true, email: session.email });
+}));
 
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'No token provided' });
+app.post('/api/auth/logout', asyncRoute(async (req, res) => {
+  const token = req.body?.token || (req.get('authorization') || '').replace(/^Bearer /, '');
+  if (token) await deleteSession(token);
+  return res.json({ success: true, message: 'Logged out successfully.' });
+}));
+
+app.post('/api/admin/login', asyncRoute(async (req, res) => {
+  if (!ADMIN_PASSWORD) {
+    return res.status(503).json({ success: false, message: 'Admin login is not configured on the server.' });
   }
 
-  const session = sessions.get(token);
-
-  if (!session) {
-    return res.status(401).json({ success: false, message: 'Invalid or expired session' });
+  const password = req.body?.password;
+  if (typeof password !== 'string' || !isSameSecret(password, ADMIN_PASSWORD)) {
+    return res.status(401).json({ success: false, message: 'Incorrect password.' });
   }
 
-  // Check if session is older than 24 hours
-  if (Date.now() - session.createdAt > 24 * 60 * 60 * 1000) {
-    sessions.delete(token);
-    return res.status(401).json({ success: false, message: 'Session expired' });
+  const token = await issueSession('admin', 'admin');
+  return res.json({ success: true, token });
+}));
+
+app.post('/api/admin/verify-session', asyncRoute(async (req, res) => {
+  const session = await getAuthorizedSession(req, 'admin');
+  if (!session) return res.status(401).json({ success: false, message: 'Invalid or expired admin session.' });
+  return res.json({ success: true });
+}));
+
+app.post('/api/admin/logout', asyncRoute(async (req, res) => {
+  const session = await getAuthorizedSession(req, 'admin');
+  if (session) await deleteSession(session.token);
+  return res.json({ success: true });
+}));
+
+app.put('/api/admin/content/:phaseId', asyncRoute(async (req, res) => {
+  const session = await getAuthorizedSession(req, 'admin');
+  if (!session) return res.status(401).json({ success: false, message: 'Admin authentication required.' });
+  if (!CONTENT_PHASES.has(req.params.phaseId)) {
+    return res.status(404).json({ success: false, message: 'Content phase not found.' });
+  }
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ success: false, message: 'Content must be a JSON object.' });
   }
 
-  res.json({ success: true, email: session.email });
-});
-
-app.post('/api/auth/logout', (req, res) => {
-  const { token } = req.body;
-  if (token) {
-    sessions.delete(token);
-  }
-  res.json({ success: true, message: 'Logged out successfully' });
-});
+  await saveBirthdayContent(req.params.phaseId, req.body);
+  return res.json({ success: true });
+}));
 
 // API Routes
 app.get('/api/message', (req, res) => {
@@ -163,8 +230,15 @@ app.get('/api/birthday-info', (req, res) => {
   });
 });
 
-// Serve static files from React app in production
-if (process.env.NODE_ENV === 'production') {
+// Error handling middleware
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  console.error('Request failed:', error.message);
+  return res.status(500).json({ success: false, message: 'Unexpected server error: ' + error.message });
+});
+
+// Serve static files from React app in production when hosted as single server
+if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
   app.use(express.static(path.join(__dirname, '../client/dist')));
   
   app.get('*', (req, res) => {
@@ -172,19 +246,21 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`🎉 Server running on http://localhost:${PORT}`);
-  
-  // Show email configuration status
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.log('\n💡 Development Mode: Email not configured');
-    console.log('   OTPs will be logged to console instead of being sent via email');
-    console.log('   To enable email, create a .env file with EMAIL_USER and EMAIL_PASS\n');
-  } else {
-    console.log(`✅ Email configured: ${process.env.EMAIL_USER}`);
-    console.log('   OTPs will be sent via email\n');
-  }
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`🎉 Server running on http://localhost:${PORT}`);
+    
+    // Show email configuration status
+    const hasConfig = Boolean(process.env.EMAIL_USER && getCleanEmailPass());
+    if (!hasConfig) {
+      console.log('💡 Development/Demo Mode: Email not configured.');
+      console.log('   OTPs will be logged to console.');
+      console.log('   To enable email, set EMAIL_USER and EMAIL_PASS in server/.env\n');
+    } else {
+      console.log(`✅ Email configured for: ${process.env.EMAIL_USER}`);
+      console.log('   OTPs will be delivered via email\n');
+    }
+  });
+}
 
-// Using export default since package.json has "type": "module"
 export default app;

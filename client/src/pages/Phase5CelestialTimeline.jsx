@@ -1,11 +1,13 @@
 import { Float, OrbitControls, Stars, useTexture } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from "react-router-dom";
 import SunCalc from 'suncalc';
 import * as THREE from 'three';
 import { useGlobalAudio } from "../context/AudioContext";
+import { db } from "../firebase";
 
 // --- Helpers ---
 const getDaysBetween = (d1, d2) => {
@@ -291,11 +293,28 @@ const TimelineControls = ({ selectedDate, onDateChange, dates, checkpoints }) =>
 // --- 🚀 MAIN APP ---
 export default function CelestialTimeline() {
   const [dates] = useState({ START: new Date('2002-06-04'), TODAY: new Date() });
-  const [checkpoints] = useState([
+  const DEFAULT_CHECKPOINTS = [
     { id: 'start', date: new Date('2002-06-04'), label: 'My Birth', color: 'bg-indigo-400' },
     { id: 'amuu_birth', date: new Date('2004-03-30'), label: 'Amuu', color: 'bg-pink-400' }, 
-    { id: 'first_date', date: new Date('2025-06-20'), label: 'First Date', color: 'bg-amber-400' }
-  ]);
+    { id: 'first_date', date: new Date('2025-06-29'), label: 'First Date', color: 'bg-amber-400' }
+  ];
+
+  const [checkpoints, setCheckpoints] = useState(DEFAULT_CHECKPOINTS);
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, "birthdayContent", "phase5"), (snapshot) => {
+      if (snapshot.exists() && snapshot.data().checkpoints?.length) {
+        const loaded = snapshot.data().checkpoints.map(cp => ({
+          ...cp,
+          date: new Date(cp.date),
+        }));
+        setCheckpoints(loaded);
+      }
+    }, (error) => {
+      console.warn("Failed to load Phase 5 checkpoints from Firestore:", error.message);
+    });
+    return () => unsub();
+  }, []);
 
   const [date, setDate] = useState(dates.TODAY);
   const [activeTooltip, setActiveTooltip] = useState(null);
@@ -311,9 +330,9 @@ export default function CelestialTimeline() {
     return () => clearTimeout(t);
   }, [date]);
 
-  const firstDateCP = checkpoints.find(c => c.id === 'first_date');
+  const firstDateCP = checkpoints.find(c => c.id === 'first_date' || c.label?.toLowerCase().includes('first'));
   const isFirstDate = firstDateCP ? Math.abs(getDaysBetween(date, new Date(firstDateCP.date))) === 0 : false;
-  const amuuDateCP = checkpoints.find(c => c.id === 'amuu_birth');
+  const amuuDateCP = checkpoints.find(c => c.id === 'amuu_birth' || c.id === 'annu_birth' || c.label?.toLowerCase().includes('amuu') || c.label?.toLowerCase().includes('annu') || c.label?.toLowerCase().includes('birthday'));
   const isAmuuDate = amuuDateCP ? Math.abs(getDaysBetween(date, new Date(amuuDateCP.date))) === 0 : false;
 
   return (

@@ -8,11 +8,14 @@ function AdminLogin() {
   const { login } = useAdminAuth();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    const result = login(password);
+    setLoading(true);
+    const result = await login(password);
+    setLoading(false);
     if (result.success) {
       navigate('/secret-admin', { replace: true });
     } else {
@@ -36,7 +39,9 @@ function AdminLogin() {
             autoComplete="current-password"
           />
           {error && <p className="admin-login-error">{error}</p>}
-          <button type="submit">Unlock</button>
+          <button type="submit" disabled={loading}>
+            {loading ? 'Checking...' : 'Unlock'}
+          </button>
         </form>
       </div>
     </div>

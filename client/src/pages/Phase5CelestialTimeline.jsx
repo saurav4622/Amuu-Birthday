@@ -156,6 +156,163 @@ const RealisticMoonMain = ({ date, onMoonClick }) => {
   );
 };
 
+// --- 🪐 3D Solar System (Aligns on Her Birthday) ---
+const PLANETS = [
+  { name: 'Mercury', radius: 3.4, size: 0.24, color: '#a8a29e', speed: 4.15, wish: 'Swift as Mercury, may joy always find you first.' },
+  { name: 'Venus', radius: 4.8, size: 0.38, color: '#fde68a', speed: 1.62, wish: 'Bright as Venus, you outshine every star in my sky.' },
+  { name: 'Earth', radius: 6.4, size: 0.44, color: '#38bdf8', speed: 1.0, wish: 'My favorite world in the entire universe is wherever you are.' },
+  { name: 'Mars', radius: 8.0, size: 0.32, color: '#fb7185', speed: 0.53, wish: 'Warm as Mars, my love for you burns endlessly.' },
+  { name: 'Jupiter', radius: 10.5, size: 0.85, color: '#fdba74', speed: 0.084, wish: 'Vast as Jupiter, wishing you a year of boundless happiness.' },
+  { name: 'Saturn', radius: 13.4, size: 0.72, color: '#fcd34d', speed: 0.034, hasRing: true, wish: 'Like Saturn’s rings, my heart is forever circled around you.' },
+  { name: 'Uranus', radius: 16.0, size: 0.52, color: '#67e8f9', speed: 0.012, wish: 'Unique as Uranus, there is no one else like you.' },
+  { name: 'Neptune', radius: 18.4, size: 0.5, color: '#60a5fa', speed: 0.006, wish: 'Deep as Neptune, wishing you peace, wonder, and love.' },
+];
+
+const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
+  const planetRefs = useRef([]);
+  const beamRef = useRef();
+  const anglesRef = useRef(PLANETS.map((_, i) => i * 0.9));
+
+  // Precompute orbital ring points for each planet
+  const orbitGeometries = useMemo(() => {
+    return PLANETS.map((p) => {
+      const pts = [];
+      const segs = 72;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * p.radius, 0, Math.sin(a) * p.radius));
+      }
+      return new THREE.BufferGeometry().setFromPoints(pts);
+    });
+  }, []);
+
+  const beamGeometry = useMemo(() => {
+    return new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(20, 0, 0),
+    ]);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      orbitGeometries.forEach((g) => g.dispose());
+      beamGeometry.dispose();
+    };
+  }, [orbitGeometries, beamGeometry]);
+
+  const daysSinceJ2000 = useMemo(() => {
+    const j2000 = new Date(2000, 0, 1).getTime();
+    return (date.getTime() - j2000) / (1000 * 60 * 60 * 24);
+  }, [date]);
+
+  const ALIGN_ANGLE = -0.35; // Clean diagonal alignment line
+
+  useFrame((_, delta) => {
+    PLANETS.forEach((planet, idx) => {
+      const mesh = planetRefs.current[idx];
+      if (!mesh) return;
+
+      const targetAngle = isAligned
+        ? ALIGN_ANGLE
+        : (daysSinceJ2000 * 0.0172 * planet.speed + idx * 1.1) % (Math.PI * 2);
+
+      // Shortest angular interpolation
+      let diff = targetAngle - anglesRef.current[idx];
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      anglesRef.current[idx] += diff * Math.min(1, delta * (isAligned ? 2.4 : 3.5));
+      const a = anglesRef.current[idx];
+      mesh.position.set(Math.cos(a) * planet.radius, 0, Math.sin(a) * planet.radius);
+      mesh.rotation.y += delta * 0.4;
+    });
+
+    if (beamRef.current) {
+      beamRef.current.visible = isAligned;
+      if (isAligned) {
+        beamRef.current.rotation.y = ALIGN_ANGLE;
+      }
+    }
+  });
+
+  return (
+    <group position={[0, 1.5, -26]} rotation={[0.45, 0, -0.16]}>
+      {/* Glowing Sun */}
+      <mesh
+        onClick={(e) => {
+          e.stopPropagation();
+          onPlanetClick({
+            title: isAligned ? '☀️ Grand Birthday Alignment' : '☀️ The Sun',
+            subtitle: formatCompact(date),
+            body: isAligned
+              ? 'Happy Birthday, Amuu! All 8 planets have aligned in your honor today.'
+              : 'The golden heart of our solar system.',
+          });
+        }}
+        onPointerOver={() => (document.body.style.cursor = 'pointer')}
+        onPointerOut={() => (document.body.style.cursor = 'auto')}
+      >
+        <sphereGeometry args={[1.6, 32, 32]} />
+        <meshBasicMaterial color="#fbbf24" />
+      </mesh>
+      <mesh scale={[1.35, 1.35, 1.35]}>
+        <sphereGeometry args={[1.6, 32, 32]} />
+        <meshBasicMaterial color="#f97316" transparent opacity={0.22} />
+      </mesh>
+      <pointLight intensity={isAligned ? 5 : 3} distance={45} color="#fde68a" />
+
+      {/* Alignment Beam when all planets align */}
+      <line ref={beamRef} geometry={beamGeometry} visible={false}>
+        <lineBasicMaterial color="#fda4af" transparent opacity={0.55} />
+      </line>
+
+      {/* Orbital Rings & Planets */}
+      {PLANETS.map((planet, idx) => (
+        <group key={planet.name}>
+          <line geometry={orbitGeometries[idx]}>
+            <lineBasicMaterial
+              color={isAligned ? '#f472b6' : '#94a3b8'}
+              transparent
+              opacity={isAligned ? 0.22 : 0.12}
+            />
+          </line>
+          <group
+            ref={(el) => {
+              planetRefs.current[idx] = el;
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlanetClick({
+                title: `🪐 ${planet.name}`,
+                subtitle: formatCompact(date),
+                body: planet.wish,
+              });
+            }}
+            onPointerOver={() => (document.body.style.cursor = 'pointer')}
+            onPointerOut={() => (document.body.style.cursor = 'auto')}
+          >
+            <mesh>
+              <sphereGeometry args={[planet.size, 24, 24]} />
+              <meshStandardMaterial
+                color={planet.color}
+                emissive={planet.color}
+                emissiveIntensity={isAligned ? 0.55 : 0.25}
+                roughness={0.5}
+              />
+            </mesh>
+            {planet.hasRing && (
+              <mesh rotation={[Math.PI / 2.4, 0, 0]}>
+                <ringGeometry args={[1.05, 1.55, 32]} />
+                <meshBasicMaterial color="#fde68a" transparent opacity={0.65} side={THREE.DoubleSide} />
+              </mesh>
+            )}
+          </group>
+        </group>
+      ))}
+    </group>
+  );
+};
+
 // --- 🌠 Shooting Stars (Background) ---
 const ShootingStars = () => {
   const starsRef = useRef([]);
@@ -726,6 +883,10 @@ export default function CelestialTimeline() {
       ? checkpoints.find((c) => !c.isPermanent && parseLocalDate(c.date) && getDaysBetween(date, c.date) === 0)
       : null;
 
+  const isBirthdayAligned =
+    isAmuuDate ||
+    Boolean(activeCustomCP?.label?.toLowerCase().includes('birthday'));
+
   return (
     <div className="relative w-full h-screen bg-[#02040a] overflow-hidden select-none font-sans">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#0f172a_0%,#02040a_100%)] pointer-events-none" />
@@ -750,11 +911,14 @@ export default function CelestialTimeline() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="absolute top-[12%] md:top-[10%] left-1/2 -translate-x-1/2 z-10 text-center w-full px-4 pointer-events-none"
+            className="absolute top-[11%] md:top-[9%] left-1/2 -translate-x-1/2 z-10 text-center w-full px-4 pointer-events-none space-y-2"
           >
             <h1 className="text-3xl sm:text-5xl md:text-7xl font-serif text-transparent bg-clip-text bg-gradient-to-b from-rose-200 to-rose-500 drop-shadow-2xl">
               Tulips in the Stars
             </h1>
+            <p className="text-xs sm:text-sm md:text-base tracking-[0.2em] uppercase text-amber-200/90 font-light">
+              Happy Birthday, Amuu — The entire solar system aligned for you ✨
+            </p>
           </motion.div>
         )}
         {activeCustomCP && (
@@ -763,11 +927,16 @@ export default function CelestialTimeline() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="absolute top-[12%] md:top-[10%] left-1/2 -translate-x-1/2 z-10 text-center w-full px-4 pointer-events-none"
+            className="absolute top-[11%] md:top-[9%] left-1/2 -translate-x-1/2 z-10 text-center w-full px-4 pointer-events-none space-y-2"
           >
             <h1 className="text-3xl sm:text-5xl md:text-7xl font-serif text-transparent bg-clip-text bg-gradient-to-b from-white to-fuchsia-300 drop-shadow-2xl">
               {activeCustomCP.label}
             </h1>
+            {isBirthdayAligned && (
+              <p className="text-xs sm:text-sm md:text-base tracking-[0.2em] uppercase text-amber-200/90 font-light">
+                Happy Birthday, Amuu — The entire solar system aligned to wish you ✨
+              </p>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -787,6 +956,7 @@ export default function CelestialTimeline() {
           <Sparkles position={[0, 0, -25]} count={100} scale={[60, 35, 25]} size={2.2} speed={0.25} color="#fde68a" />
           <NebulaDust />
           <ShootingStars />
+          <SolarSystem date={date} isAligned={isBirthdayAligned} onPlanetClick={setActiveTooltip} />
           <directionalLight position={[50, 20, 30]} intensity={2.5} color="#ffffff" />
           <ambientLight intensity={1.5} color="#ffffff" />
           <RealisticEarthDecor />

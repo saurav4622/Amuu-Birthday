@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { apiUrl } from '../api';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { db } from '../firebase';
-import './AdminDashboard.css';
 
 // UPDATED: Added Phase 6 to the TABS array
 const TABS = ['Phase 2 (Keyhole)', 'Phase 3 (Orbit)', 'Phase 4 (Whispers)', 'Phase 5 (Timeline)', 'Phase 6 (Video)'];
@@ -153,14 +152,20 @@ function AdminDashboard() {
 
   const handleImageUpload = async (id, file) => {
     if (!file) return;
+    const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+    const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+    if (!cloudName || !uploadPreset) {
+      alert('Cloudinary is not configured. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET.');
+      return;
+    }
     setUploadingIds(prev => ({ ...prev, [id]: true }));
     try {
       const compressedFile = await compressImage(file);
       const formData = new FormData();
-      formData.append("file", compressedFile); 
-      formData.append("upload_preset", import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET);
-      
-      const response = await fetch(`https://api.cloudinary.com/v1_1/${import.meta.env.VITE_CLOUDINARY_CLOUD_NAME}/image/upload`, {
+      formData.append("file", compressedFile);
+      formData.append("upload_preset", uploadPreset);
+
+      const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
         method: "POST",
         body: formData,
       });
@@ -176,13 +181,19 @@ function AdminDashboard() {
 
   const handleAudioUpload = async (file) => {
     if (!file) return;
+    const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+    const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+    if (!cloudName || !uploadPreset) {
+      alert('Cloudinary is not configured. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET.');
+      return;
+    }
     setUploadingIds(prev => ({ ...prev, audio: true }));
     try {
       const formData = new FormData();
-      formData.append("file", file); 
-      formData.append("upload_preset", import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET);
-      
-      const response = await fetch(`https://api.cloudinary.com/v1_1/${import.meta.env.VITE_CLOUDINARY_CLOUD_NAME}/auto/upload`, {
+      formData.append("file", file);
+      formData.append("upload_preset", uploadPreset);
+
+      const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
         method: "POST",
         body: formData,
       });
@@ -198,25 +209,27 @@ function AdminDashboard() {
   };
 
   return (
-    <div className="admin-dashboard bg-[#020617] text-white min-h-screen flex">
+    <div className="admin-dashboard bg-[#020617] text-white min-h-screen flex flex-col md:flex-row">
       {/* Sidebar */}
-      <aside className="w-64 border-r border-white/10 p-6 flex flex-col gap-6">
+      <aside className="w-full md:w-64 border-b md:border-b-0 md:border-r border-white/10 p-4 md:p-6 flex flex-col gap-4 md:gap-6 shrink-0">
         <h2 className="text-xl font-bold tracking-tighter">Admin Panel</h2>
-        <nav className="flex flex-col gap-2 flex-1">
+        <nav className="flex flex-row md:flex-col gap-2 flex-1 overflow-x-auto pb-2 md:pb-0">
           {TABS.map((tab, i) => (
-            <button key={tab} className={`p-3 text-left rounded-lg text-sm transition ${activeTab === i ? 'bg-fuchsia-600' : 'hover:bg-white/5'}`} onClick={() => setActiveTab(i)}>
+            <button key={tab} className={`p-3 text-left rounded-lg text-sm whitespace-nowrap transition ${activeTab === i ? 'bg-fuchsia-600' : 'hover:bg-white/5'}`} onClick={() => setActiveTab(i)}>
               {tab}
             </button>
           ))}
         </nav>
-        <button className="bg-emerald-600 p-4 rounded-xl font-bold text-xs uppercase tracking-widest" onClick={handleSaveAll} disabled={isSaving}>
-          {isSaving ? "Saving..." : "Push to Live Site"}
-        </button>
-        <button className="text-slate-500 text-xs hover:text-white" onClick={logout}>Logout</button>
+        <div className="flex md:flex-col gap-3 items-center md:items-stretch">
+          <button className="flex-1 md:flex-none bg-emerald-600 px-4 py-3 md:p-4 rounded-xl font-bold text-xs uppercase tracking-widest" onClick={handleSaveAll} disabled={isSaving}>
+            {isSaving ? "Saving..." : "Push to Live Site"}
+          </button>
+          <button className="text-slate-500 text-xs hover:text-white px-2" onClick={logout}>Logout</button>
+        </div>
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-10 overflow-y-auto">
+      <main className="flex-1 p-4 md:p-10 overflow-y-auto">
         
         {/* PHASE 2 */}
         {activeTab === 0 && (

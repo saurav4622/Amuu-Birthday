@@ -19,7 +19,6 @@ const getDaysBetween = (d1, d2) => {
 };
 
 const formatCompact = (d) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-const formatForInput = (d) => d.toISOString().split('T')[0];
 
 const getConstellation = (date) => {
   const d = date.getDate();
@@ -113,6 +112,8 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
   const lineRef = useRef();
   const count = 40;
   const starTexture = useMemo(() => createGlowTexture(), []);
+
+  useEffect(() => () => starTexture.dispose(), [starTexture]);
   
   const heartPos = useMemo(() => {
     const hp = new Float32Array(count * 3);
@@ -204,8 +205,8 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
 
 // --- Timeline Controls ---
 const TimelineControls = ({ selectedDate, onDateChange, dates, checkpoints }) => {
-  const TOTAL_DAYS = getDaysBetween(dates.START, dates.TODAY);
-  const currentDays = getDaysBetween(dates.START, selectedDate);
+  const TOTAL_DAYS = Math.max(1, getDaysBetween(dates.START, dates.TODAY));
+  const currentDays = Math.min(TOTAL_DAYS, Math.max(0, getDaysBetween(dates.START, selectedDate)));
   const [localVal, setLocalVal] = useState(currentDays);
   const [isVisible, setIsVisible] = useState(true);
   const hideTimeoutRef = useRef(null);
@@ -213,7 +214,7 @@ const TimelineControls = ({ selectedDate, onDateChange, dates, checkpoints }) =>
   const resetHideTimeout = () => {
     setIsVisible(true);
     if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
-    hideTimeoutRef.current = setTimeout(() => setIsVisible(false), 3500); 
+    hideTimeoutRef.current = setTimeout(() => setIsVisible(false), 3500);
   };
 
   useEffect(() => {
@@ -223,6 +224,7 @@ const TimelineControls = ({ selectedDate, onDateChange, dates, checkpoints }) =>
     window.addEventListener('click', handleActivity);
     resetHideTimeout();
     return () => {
+      if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
       window.removeEventListener('mousemove', handleActivity);
       window.removeEventListener('touchstart', handleActivity);
       window.removeEventListener('click', handleActivity);
@@ -231,10 +233,19 @@ const TimelineControls = ({ selectedDate, onDateChange, dates, checkpoints }) =>
 
   useEffect(() => setLocalVal(currentDays), [currentDays]);
 
+  const validCheckpoints = useMemo(
+    () =>
+      checkpoints.filter((cp) => {
+        const d = new Date(cp.date);
+        return cp.date && !Number.isNaN(d.getTime());
+      }),
+    [checkpoints]
+  );
+
   const handleSliderChange = (e) => {
     resetHideTimeout();
-    let val = parseInt(e.target.value);
-    for (let cp of checkpoints) {
+    let val = parseInt(e.target.value, 10);
+    for (let cp of validCheckpoints) {
       const safeDate = new Date(cp.date);
       const cpDays = getDaysBetween(dates.START, safeDate);
       if (Math.abs(val - cpDays) < 40) { val = cpDays; break; }
@@ -245,14 +256,14 @@ const TimelineControls = ({ selectedDate, onDateChange, dates, checkpoints }) =>
   };
 
   return (
-    <div className="absolute bottom-0 left-0 w-full h-40 flex items-end justify-center pointer-events-none z-20 pb-8">
+    <div className="absolute bottom-0 left-0 w-full h-40 flex items-end justify-center pointer-events-none z-20 pb-6 md:pb-8">
       <AnimatePresence>
         {isVisible && (
-          <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }} className="w-[90%] max-w-4xl bg-black/40 backdrop-blur-xl border border-white/10 p-6 rounded-3xl pointer-events-auto">
+          <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }} className="w-[92%] max-w-4xl bg-black/40 backdrop-blur-xl border border-white/10 p-4 md:p-6 rounded-3xl pointer-events-auto">
             <div className="flex justify-between items-center mb-6">
               <span className="text-[10px] font-bold text-indigo-400 uppercase">History</span>
               <div className="text-center">
-                <h4 className="text-2xl font-black text-amber-300 drop-shadow-lg">
+                <h4 className="text-lg md:text-2xl font-black text-amber-300 drop-shadow-lg">
                   {formatCompact(new Date(dates.START.getTime() + localVal * 24 * 60 * 60 * 1000))}
                 </h4>
               </div>
@@ -260,11 +271,12 @@ const TimelineControls = ({ selectedDate, onDateChange, dates, checkpoints }) =>
             </div>
             <div className="relative h-2 bg-white/10 rounded-full">
               <div className="absolute h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-amber-300 rounded-full" style={{ width: `${(localVal / TOTAL_DAYS) * 100}%` }} />
-              {checkpoints.map((cp, idx) => {
-                const percent = getDaysBetween(dates.START, new Date(cp.date)) / TOTAL_DAYS;
-                
+              {validCheckpoints.map((cp, idx) => {
+                const rawPercent = getDaysBetween(dates.START, new Date(cp.date)) / TOTAL_DAYS;
+                const percent = Math.min(1, Math.max(0, rawPercent));
+
                 const handleJump = () => {
-                  const targetDays = getDaysBetween(dates.START, new Date(cp.date));
+                  const targetDays = Math.min(TOTAL_DAYS, Math.max(0, getDaysBetween(dates.START, new Date(cp.date))));
                   setLocalVal(targetDays);
                   onDateChange(new Date(dates.START.getTime() + targetDays * 24 * 60 * 60 * 1000));
                 };
@@ -380,7 +392,7 @@ export default function CelestialTimeline() {
         )}
       </AnimatePresence>
 
-      <button onClick={() => navigate("/wishes")} className="absolute bottom-12 right-10 px-8 py-3 rounded-full border border-fuchsia-500/30 text-fuchsia-300 text-[10px] tracking-[0.3em] uppercase hover:bg-fuchsia-500/20 transition-all z-30 cursor-pointer backdrop-blur-md">
+      <button onClick={() => navigate("/wishes")} className="absolute top-6 left-6 px-5 py-2.5 md:px-8 md:py-3 rounded-full border border-fuchsia-500/30 text-fuchsia-300 text-[10px] tracking-[0.25em] uppercase hover:bg-fuchsia-500/20 transition-all z-30 cursor-pointer backdrop-blur-md">
         See The Wishes →
       </button>
 

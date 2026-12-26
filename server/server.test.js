@@ -136,12 +136,17 @@ test('user and admin sessions are server-verified and revocable', async () => {
     });
     assert.equal(revokedAdminCheck.status, 401);
 
-    // 14. Message and info routes
-    const msgRes = await fetch(`${baseUrl}/api/message`);
-    assert.equal(msgRes.status, 200);
+    // 14. Non-string token does not crash verify-session
+    const badTokenRes = await fetch(`${baseUrl}/api/auth/verify-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 12345 }),
+    });
+    assert.equal(badTokenRes.status, 401);
 
-    const infoRes = await fetch(`${baseUrl}/api/birthday-info`);
-    assert.equal(infoRes.status, 200);
+    // 15. Health and email config routes
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
 
     const testEmailRes = await fetch(`${baseUrl}/api/auth/test-email`);
     assert.equal(testEmailRes.status, 200);

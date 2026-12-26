@@ -32,13 +32,18 @@ const Phase3Orbit = () => {
 
   // Fetch live from Admin Dashboard
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "birthdayContent", "phase3"), (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.data();
-        setMemories((data.photos || []).filter(p => p.url)); 
-        // Note: We don't fetch bgMusicUrl here anymore, the AudioContext does it!
+    const unsub = onSnapshot(
+      doc(db, "birthdayContent", "phase3"),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          setMemories((data.photos || []).filter(p => p.url));
+        }
+      },
+      (error) => {
+        console.warn("Failed to load Phase 3 memories from Firestore:", error.message);
       }
-    });
+    );
     return () => unsub();
   }, []);
 
@@ -47,9 +52,7 @@ const Phase3Orbit = () => {
     if (hasAudio) {
       playAudio();
     }
-    // Notice there is NO cleanup function here! 
-    // This allows the music to keep playing when we navigate to Phase 4.
-  }, [hasAudio]);
+  }, [hasAudio, playAudio]);
 
   return (
     <div className="globe-wrapper">
@@ -105,7 +108,7 @@ const Phase3Orbit = () => {
 
           <AnimatePresence>
             {selectedPhoto && (
-              <div className="absolute inset-0 z-50 flex items-center justify-start px-10 md:px-32">
+              <div className="fixed inset-0 z-50 flex flex-col md:flex-row items-center justify-center gap-6 px-4 py-8 md:px-20">
                 <div 
                   className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer" 
                   onClick={() => setSelectedPhoto(null)} 
@@ -113,9 +116,9 @@ const Phase3Orbit = () => {
 
                 <motion.div
                   layoutId={`card-${selectedPhoto.id}`}
-                  className="relative z-50 w-[300px] h-[300px] md:w-[450px] md:h-[450px] rounded-3xl overflow-hidden shadow-[0_0_80px_rgba(217,70,239,0.4)] border border-white/20"
+                  className="relative z-50 w-[260px] h-[260px] sm:w-[320px] sm:h-[320px] md:w-[450px] md:h-[450px] rounded-3xl overflow-hidden shadow-[0_0_80px_rgba(217,70,239,0.4)] border border-white/20 shrink-0"
                 >
-                  <img src={selectedPhoto.url} className="w-full h-full object-cover" />
+                  <img src={selectedPhoto.url} alt={selectedPhoto.caption || "Memory"} className="w-full h-full object-cover" />
                 </motion.div>
 
                 <motion.div
@@ -128,13 +131,13 @@ const Phase3Orbit = () => {
                   <p className="text-xs uppercase tracking-[0.3em] text-fuchsia-400 font-bold mb-4">
                     A Memory Resurfaced
                   </p>
-                  <p className="text-xl md:text-3xl font-light italic text-white leading-relaxed">
+                  <p className="text-lg md:text-3xl font-light italic text-white leading-relaxed">
                     "{selectedPhoto.caption || "A moment frozen in time..."}"
                   </p>
                   
                   <button 
                     onClick={() => setSelectedPhoto(null)}
-                    className="mt-12 text-[10px] uppercase tracking-widest text-slate-400 hover:text-white self-start transition-colors"
+                    className="mt-8 md:mt-12 text-[10px] uppercase tracking-widest text-slate-400 hover:text-white self-start transition-colors"
                   >
                     ← Return to Orbit
                   </button>

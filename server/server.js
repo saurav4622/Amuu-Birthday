@@ -79,11 +79,13 @@ const asyncRoute = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
 };
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 // Authentication Routes
 app.post('/api/auth/request-otp', asyncRoute(async (req, res) => {
   const { email } = req.body || {};
 
-  if (typeof email !== 'string' || !email.includes('@')) {
+  if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
     return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
   }
 
@@ -135,19 +137,20 @@ app.get('/api/auth/test-email', asyncRoute(async (req, res) => {
 app.post('/api/auth/verify-otp', asyncRoute(async (req, res) => {
   const { email, otp } = req.body || {};
 
-  if (typeof email !== 'string' || typeof otp !== 'string' || !/^\d{6}$/.test(otp)) {
+  if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim()) || typeof otp !== 'string' || !/^\d{6}$/.test(otp)) {
     return res.status(400).json({ success: false, message: 'Valid email and 6-digit OTP are required.' });
   }
 
-  const result = await verifyOTP(email.trim().toLowerCase(), otp);
+  const normalizedEmail = email.trim().toLowerCase();
+  const result = await verifyOTP(normalizedEmail, otp);
 
   if (result.success) {
-    const sessionToken = await issueSession(email.trim().toLowerCase(), 'user');
+    const sessionToken = await issueSession(normalizedEmail, 'user');
     res.json({
       success: true,
       message: 'Login successful!',
       token: sessionToken,
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
     });
   } else {
     res.status(401).json(result);
@@ -155,8 +158,10 @@ app.post('/api/auth/verify-otp', asyncRoute(async (req, res) => {
 }));
 
 app.post('/api/auth/verify-session', asyncRoute(async (req, res) => {
-  const token = req.body?.token;
-  const session = token ? await findSession(token) : await getAuthorizedSession(req, 'user');
+  const rawToken = req.body?.token;
+  const session = typeof rawToken === 'string' && rawToken
+    ? await findSession(rawToken)
+    : await getAuthorizedSession(req, 'user');
   if (!session || session.role !== 'user') {
     return res.status(401).json({ success: false, message: 'Invalid or expired session.' });
   }
@@ -164,7 +169,10 @@ app.post('/api/auth/verify-session', asyncRoute(async (req, res) => {
 }));
 
 app.post('/api/auth/logout', asyncRoute(async (req, res) => {
-  const token = req.body?.token || (req.get('authorization') || '').replace(/^Bearer /, '');
+  const rawToken = req.body?.token;
+  const authHeader = req.get('authorization') || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  const token = typeof rawToken === 'string' && rawToken ? rawToken : bearerToken;
   if (token) await deleteSession(token);
   return res.json({ success: true, message: 'Logged out successfully.' });
 }));
@@ -209,25 +217,9 @@ app.put('/api/admin/content/:phaseId', asyncRoute(async (req, res) => {
   return res.json({ success: true });
 }));
 
-// API Routes
-app.get('/api/message', (req, res) => {
-  res.json({
-    title: 'To My Amazing Girlfriend',
-    messages: [
-      'You light up my world every single day. Today, we celebrate you! 🎉',
-      'Wishing you the happiest of birthdays filled with love, laughter, and all your favorite things.',
-      'Thank you for being you! 💕'
-    ],
-    hearts: '💖💖💖'
-  });
-});
-
-app.get('/api/birthday-info', (req, res) => {
-  res.json({
-    title: 'Happy Birthday!',
-    subtitle: 'Click to open your surprise',
-    icon: '🎂'
-  });
+// Health Check
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true });
 });
 
 // Error handling middleware

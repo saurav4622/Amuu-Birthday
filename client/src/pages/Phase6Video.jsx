@@ -8,18 +8,24 @@ const Phase6Video = () => {
 
   // Fetch the video link from Firestore (Phase 6 document)
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "birthdayContent", "phase6"), (doc) => {
-      if (doc.exists()) {
-        setVideoUrl(doc.data().url || "");
+    const unsub = onSnapshot(
+      doc(db, "birthdayContent", "phase6"),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          setVideoUrl(docSnap.data().url || "");
+        }
+      },
+      (error) => {
+        console.warn("Failed to load Phase 6 video from Firestore:", error.message);
       }
-    });
+    );
     return () => unsub();
   }, []);
 
   // Smart converter to turn standard YouTube links into Embed links
   const getEmbedUrl = (url) => {
     if (!url) return null;
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|shorts\/|watch\?v=|\&v=)([^#\&\?]*).*/;
     const match = url.match(regExp);
     if (match && match[2].length === 11) {
       // rel=0 hides recommended videos at the end, modestbranding keeps it clean

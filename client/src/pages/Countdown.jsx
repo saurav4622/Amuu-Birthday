@@ -1,43 +1,48 @@
 import { useEffect, useState } from 'react';
 
-const Countdown = ({ children }) => {
-  const [isUnlocked, setIsUnlocked] = useState(false);
-  const [timeLeft, setTimeLeft] = useState({
-    days: 0,
-    hours: 0,
-    minutes: 0,
-    seconds: 0
-  });
+const TARGET_DATE = new Date("2026-03-30T00:00:00").getTime();
 
-  const TARGET_DATE = new Date("2026-03-30T00:00:00").getTime();
+const getInitialTimeLeft = () => {
+  const distance = TARGET_DATE - Date.now();
+  if (distance <= 0) {
+    return { days: 0, hours: 0, minutes: 0, seconds: 0 };
+  }
+  return {
+    days: Math.floor(distance / (1000 * 60 * 60 * 24)),
+    hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
+    minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
+    seconds: Math.floor((distance % (1000 * 60)) / 1000),
+  };
+};
+
+const Countdown = ({ children }) => {
+  const [isUnlocked, setIsUnlocked] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('unlock') === 'true' || Date.now() >= TARGET_DATE;
+  });
+  const [timeLeft, setTimeLeft] = useState(getInitialTimeLeft);
 
   useEffect(() => {
-    // Bypass check for testing
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('unlock') === 'true') {
-      setIsUnlocked(true);
-      return;
-    }
+    if (isUnlocked) return;
 
     const intervalId = setInterval(() => {
-      const now = new Date().getTime();
-      const distance = TARGET_DATE - now;
+      const distance = TARGET_DATE - Date.now();
 
-      if (distance < 0) {
+      if (distance <= 0) {
         setIsUnlocked(true);
         clearInterval(intervalId);
       } else {
-        const days = Math.floor(distance / (1000 * 60 * 60 * 24));
-        const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-        const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-        const seconds = Math.floor((distance % (1000 * 60)) / 1000);
-        
-        setTimeLeft({ days, hours, minutes, seconds });
+        setTimeLeft({
+          days: Math.floor(distance / (1000 * 60 * 60 * 24)),
+          hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
+          minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
+          seconds: Math.floor((distance % (1000 * 60)) / 1000),
+        });
       }
     }, 1000);
 
     return () => clearInterval(intervalId);
-  }, [TARGET_DATE]);
+  }, [isUnlocked]);
 
   if (isUnlocked) {
     return children;

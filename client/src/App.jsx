@@ -19,8 +19,6 @@ import Phase3Orbit from './pages/Phase3Orbit';
 import Phase4Whispers from './pages/Phase4Whispers';
 import CelestialTimeline from './pages/Phase5CelestialTimeline';
 
-import './App.css';
-
 function App() {
   return (
     <AuthProvider>

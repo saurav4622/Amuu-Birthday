@@ -5,49 +5,67 @@ import { db } from "../firebase";
 const AudioContext = createContext();
 
 export const AudioProvider = ({ children }) => {
-  const audioRef = useRef(new Audio());
+  const audioRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [bgMusicUrl, setBgMusicUrl] = useState(null);
 
+  if (!audioRef.current) {
+    audioRef.current = new Audio();
+  }
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => {
+      audio.pause();
+      audio.src = "";
+    };
+  }, []);
+
   // 1. Fetch the music URL globally from Firebase
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "birthdayContent", "phase3"), (snapshot) => {
-      if (snapshot.exists()) {
-        setBgMusicUrl(snapshot.data().bgMusic || null);
+    const unsub = onSnapshot(
+      doc(db, "birthdayContent", "phase3"),
+      (snapshot) => {
+        if (snapshot.exists()) {
+          setBgMusicUrl(snapshot.data().bgMusic || null);
+        }
+      },
+      (error) => {
+        console.warn("Failed to load background audio from Firestore:", error.message);
       }
-    });
+    );
     return () => unsub();
   }, []);
 
   // 2. Attach the URL to the persistent audio element
   useEffect(() => {
-    if (bgMusicUrl) {
+    if (bgMusicUrl && audioRef.current) {
       audioRef.current.src = bgMusicUrl;
       audioRef.current.loop = true;
-      audioRef.current.volume = 0.4; // Soft background volume
+      audioRef.current.volume = 0.4;
     }
   }, [bgMusicUrl]);
 
-  // Global Controls - Wrapped in useCallback to prevent infinite loops
   const playAudio = useCallback(() => {
-    if (bgMusicUrl && audioRef.current.paused) {
+    if (bgMusicUrl && audioRef.current?.paused) {
       const playPromise = audioRef.current.play();
       if (playPromise !== undefined) {
         playPromise
           .then(() => setIsPlaying(true))
-          .catch(() => setIsPlaying(false)); // Autoplay blocked by browser
+          .catch(() => setIsPlaying(false));
       }
     }
   }, [bgMusicUrl]);
 
   const stopAudio = useCallback(() => {
+    if (!audioRef.current) return;
     audioRef.current.pause();
     audioRef.current.currentTime = 0;
     setIsPlaying(false);
   }, []);
 
   const toggleAudio = useCallback(() => {
-    // Check the actual hardware state of the audio element, not just React state
+    if (!audioRef.current) return;
     if (audioRef.current.paused) {
       playAudio();
     } else {

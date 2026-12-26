@@ -6,6 +6,9 @@ import Typewriter from "typewriter-effect";
 import { useGlobalAudio } from "../context/AudioContext"; // <-- IMPORTED GLOBAL AUDIO
 import { db } from "../firebase";
 
+const FALLBACK_POEM =
+  "In the quiet hours when the world forgets its noise,\nyour laugh still lingers in the corners of my mind.\n\nEvery glance from you feels like a secret constellation,\ndrawing soft patterns across the sky behind my ribs.";
+
 const Phase4Whispers = () => {
   const [poem, setPoem] = useState("");
   const navigate = useNavigate();
@@ -15,14 +18,20 @@ const Phase4Whispers = () => {
 
   // Fetch the poem from Firestore (Phase 4 document)
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "birthdayContent", "phase4"), (doc) => {
-      if (doc.exists()) {
-        setPoem(doc.data().text);
-      } else {
-        // Fallback poem if database is empty
-        setPoem("In the quiet hours when the world forgets its noise,\nyour laugh still lingers in the corners of my mind.\n\nEvery glance from you feels like a secret constellation,\ndrawing soft patterns across the sky behind my ribs.");
+    const unsub = onSnapshot(
+      doc(db, "birthdayContent", "phase4"),
+      (docSnap) => {
+        if (docSnap.exists() && docSnap.data().text) {
+          setPoem(docSnap.data().text);
+        } else {
+          setPoem(FALLBACK_POEM);
+        }
+      },
+      (error) => {
+        console.warn("Failed to load Phase 4 poem from Firestore:", error.message);
+        setPoem(FALLBACK_POEM);
       }
-    });
+    );
     return () => unsub();
   }, []);
 
@@ -63,6 +72,7 @@ const Phase4Whispers = () => {
         <div className="text-lg md:text-2xl leading-relaxed font-light text-slate-300 italic min-h-[300px]">
           {poem && (
             <Typewriter
+              key={poem}
               options={{
                 delay: 50,
                 cursor: "▊",

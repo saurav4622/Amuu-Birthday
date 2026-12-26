@@ -188,48 +188,6 @@ const createCelestialTexture = (type) => {
 
 // --- 3D Components ---
 
-// --- 🌙 Main Attraction: Realistic Moon ---
-const RealisticMoonMain = ({ date, onMoonClick }) => {
-  const ref = useRef();
-  const texture = useTexture(
-    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg'
-  );
-  const moonData = useMemo(() => getMoonDetails(date), [date]);
-  const lightPos = useMemo(() => {
-    const r = 25;
-    return [
-      Math.sin(moonData.phaseValue * Math.PI * 2) * r,
-      0,
-      -Math.cos(moonData.phaseValue * Math.PI * 2) * r,
-    ];
-  }, [moonData]);
-  useFrame(() => {
-    if (ref.current) ref.current.rotation.y += 0.0005;
-  });
-  return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onMoonClick({
-          title: '🌙 Lunar Phase Data',
-          subtitle: formatCompact(date),
-          body: `Phase: ${moonData.phaseName}\nIllumination: ${moonData.fraction}%`,
-        });
-      }}
-      onPointerOver={() => (document.body.style.cursor = 'pointer')}
-      onPointerOut={() => (document.body.style.cursor = 'auto')}
-    >
-      <ambientLight intensity={0.04} />
-      <directionalLight position={lightPos} intensity={4.5} color="#fff4e0" />
-      <directionalLight position={[0, 0, -10]} intensity={0.12} color="#64748b" />
-      <mesh ref={ref} rotation={[0.2, Math.PI, 0]}>
-        <sphereGeometry args={[1.8, 64, 64]} />
-        <meshStandardMaterial map={texture} color="#b8b8b8" roughness={1} metalness={0.08} />
-      </mesh>
-    </group>
-  );
-};
-
 // --- 🪐 3D Solar System (True Relative Planet Sizes, Textured, Revolving, & Interactive) ---
 // Planet radii are strictly proportional to real-world diameters relative to Earth (0.30):
 // Mercury 0.383x, Venus 0.949x, Earth 1.000x, Mars 0.532x, Jupiter 11.209x, Saturn 9.449x, Uranus 4.007x, Neptune 3.883x
@@ -245,8 +203,7 @@ const PLANETS = [
   { key: 'neptune', name: 'Neptune', radius: 40.5, size: EARTH_BASE * 3.883, speed: 0.12, wish: 'Deep as Neptune, wishing you peace, wonder, and love.' },
 ];
 
-const SolarSystem = ({ date, isAligned, sunRef, planetRefs, onSelectBody }) => {
-  const moonRef = useRef();
+const SolarSystem = ({ date, isAligned, sunRef, moonRef, planetRefs, onSelectBody }) => {
   const beamRef = useRef();
   const anglesRef = useRef(PLANETS.map((_, i) => i * 0.95));
   const orbitClockRef = useRef(0);
@@ -439,11 +396,11 @@ const SolarSystem = ({ date, isAligned, sunRef, planetRefs, onSelectBody }) => {
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelectBody(
-                      { type: 'planet', index: idx, offset: 2.6 },
+                      { type: 'moon', offset: 1.8 },
                       {
-                        title: '🌙 Earth & Moon',
+                        title: '🌙 The Moon (Lunar Phase Data)',
                         subtitle: formatCompact(date),
-                        body: `Phase: ${moonData.phaseName} (${moonData.fraction}%)`,
+                        body: `Phase: ${moonData.phaseName}\nIllumination: ${moonData.fraction}%`,
                       }
                     );
                   }}
@@ -453,12 +410,12 @@ const SolarSystem = ({ date, isAligned, sunRef, planetRefs, onSelectBody }) => {
                   }}
                   onPointerOut={() => (document.body.style.cursor = 'auto')}
                 >
-                  <sphereGeometry args={[planet.size * 0.32, 24, 24]} />
+                  <sphereGeometry args={[planet.size * 0.42, 32, 32]} />
                   <meshStandardMaterial
                     map={moonTexture}
                     emissiveMap={moonTexture}
                     emissive="#ffffff"
-                    emissiveIntensity={0.25}
+                    emissiveIntensity={0.28}
                     roughness={0.9}
                   />
                 </mesh>
@@ -815,7 +772,7 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
 };
 
 // --- 🎥 Interactive Camera & Orbit Target Controller ---
-const CameraRig = ({ focusTarget, sunRef, planetRefs, controlsRef }) => {
+const CameraRig = ({ focusTarget, sunRef, moonRef, planetRefs, controlsRef }) => {
   const { camera } = useThree();
   const desiredTarget = useMemo(() => new THREE.Vector3(), []);
   const prevTarget = useRef(new THREE.Vector3(0, 0, 0));
@@ -829,25 +786,26 @@ const CameraRig = ({ focusTarget, sunRef, planetRefs, controlsRef }) => {
     const controls = controlsRef.current;
     if (!controls) return;
 
-    if (focusTarget?.type === 'sun' && sunRef.current) {
+    if (focusTarget?.type === 'moon' && moonRef.current) {
+      moonRef.current.getWorldPosition(desiredTarget);
+    } else if (focusTarget?.type === 'sun' && sunRef.current) {
       sunRef.current.getWorldPosition(desiredTarget);
     } else if (focusTarget?.type === 'planet' && planetRefs.current[focusTarget.index]) {
       planetRefs.current[focusTarget.index].getWorldPosition(desiredTarget);
     } else {
-      desiredTarget.set(0, 0, 0);
+      desiredTarget.set(0, 0, -14);
     }
 
     if (isTransitioning.current) {
       controls.target.lerp(desiredTarget, Math.min(1, delta * 4));
-      const offsetZ = focusTarget?.offset ?? 28;
-      const desiredCamPos = desiredTarget.clone().add(new THREE.Vector3(0, offsetZ * 0.2, offsetZ));
+      const offsetZ = focusTarget?.offset ?? 52;
+      const desiredCamPos = desiredTarget.clone().add(new THREE.Vector3(0, offsetZ * 0.18, offsetZ));
       camera.position.lerp(desiredCamPos, Math.min(1, delta * 3.5));
 
       if (controls.target.distanceTo(desiredTarget) < 0.15 && camera.position.distanceTo(desiredCamPos) < 0.4) {
         isTransitioning.current = false;
       }
     } else if (focusTarget) {
-      // Follow moving planet smoothly without overriding user zoom/orbit
       const moveDelta = desiredTarget.clone().sub(prevTarget.current);
       controls.target.add(moveDelta);
       camera.position.add(moveDelta);
@@ -862,8 +820,8 @@ const CameraRig = ({ focusTarget, sunRef, planetRefs, controlsRef }) => {
       ref={controlsRef}
       enableZoom={true}
       enablePan={true}
-      minDistance={1.8}
-      maxDistance={120}
+      minDistance={0.5}
+      maxDistance={140}
       onStart={() => {
         isTransitioning.current = false;
       }}
@@ -1067,6 +1025,7 @@ export default function CelestialTimeline() {
   const { stopAudio } = useGlobalAudio();
   const [focusTarget, setFocusTarget] = useState(null);
   const sunRef = useRef();
+  const moonRef = useRef();
   const planetRefs = useRef([]);
   const controlsRef = useRef();
 
@@ -1163,11 +1122,12 @@ export default function CelestialTimeline() {
         </h2>
       </div>
 
-      <Canvas camera={{ position: [0, 0, 28], fov: 45 }}>
+      <Canvas camera={{ position: [0, 8, 38], fov: 45 }}>
         <Suspense fallback={null}>
           <CameraRig
             focusTarget={focusTarget}
             sunRef={sunRef}
+            moonRef={moonRef}
             planetRefs={planetRefs}
             controlsRef={controlsRef}
           />
@@ -1180,6 +1140,7 @@ export default function CelestialTimeline() {
             date={date}
             isAligned={isBirthdayAligned}
             sunRef={sunRef}
+            moonRef={moonRef}
             planetRefs={planetRefs}
             onSelectBody={(target, tooltip) => {
               setFocusTarget(target);
@@ -1188,13 +1149,6 @@ export default function CelestialTimeline() {
           />
           <directionalLight position={[50, 20, 30]} intensity={2.5} color="#ffffff" />
           <ambientLight intensity={1.5} color="#ffffff" />
-          <RealisticMoonMain
-            date={date}
-            onMoonClick={(tooltip) => {
-              setFocusTarget(null);
-              setActiveTooltip(tooltip);
-            }}
-          />
           <InteractiveStarField
             date={date}
             isFirstDate={isFirstDate}
@@ -1205,17 +1159,32 @@ export default function CelestialTimeline() {
         </Suspense>
       </Canvas>
 
-      {focusTarget && (
+      <div className="absolute top-16 left-6 md:top-20 flex flex-wrap gap-2 z-30">
         <button
           onClick={() => {
-            setFocusTarget(null);
+            setFocusTarget({ type: 'moon', offset: 2.2 });
             setActiveTooltip(null);
           }}
-          className="absolute top-16 left-6 md:top-20 px-4 py-2 rounded-full bg-black/60 border border-amber-400/40 text-amber-200 text-[10px] tracking-[0.2em] uppercase hover:bg-amber-400/20 transition-all z-30 cursor-pointer backdrop-blur-md"
+          className={`px-3.5 py-1.5 rounded-full border text-[10px] tracking-[0.2em] uppercase transition-all cursor-pointer backdrop-blur-md ${
+            focusTarget?.type === 'moon'
+              ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+              : 'bg-black/60 border-white/20 text-white/70 hover:text-white'
+          }`}
         >
-          🌙 Back to Moon
+          🌙 Focus Moon
         </button>
-      )}
+        {focusTarget && (
+          <button
+            onClick={() => {
+              setFocusTarget(null);
+              setActiveTooltip(null);
+            }}
+            className="px-3.5 py-1.5 rounded-full bg-black/60 border border-fuchsia-400/40 text-fuchsia-200 text-[10px] tracking-[0.2em] uppercase hover:bg-fuchsia-400/20 transition-all cursor-pointer backdrop-blur-md"
+          >
+            🌌 Full View
+          </button>
+        )}
+      </div>
 
       <AnimatePresence>
         {activeTooltip && (

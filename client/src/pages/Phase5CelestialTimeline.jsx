@@ -229,16 +229,19 @@ const RealisticMoonMain = ({ date, onMoonClick }) => {
   );
 };
 
-// --- 🪐 3D Solar System (Textured, Revolving, & Aligns on Her Birthday) ---
+// --- 🪐 3D Solar System (True Relative Planet Sizes, Textured, Revolving, & Aligns on Birthday) ---
+// Planet radii are strictly proportional to real-world diameters relative to Earth (0.30):
+// Mercury 0.383x, Venus 0.949x, Earth 1.000x, Mars 0.532x, Jupiter 11.209x, Saturn 9.449x, Uranus 4.007x, Neptune 3.883x
+const EARTH_BASE = 0.3;
 const PLANETS = [
-  { key: 'mercury', name: 'Mercury', radius: 4.6, size: 0.36, speed: 2.4, wish: 'Swift as Mercury, may joy always find you first.' },
-  { key: 'venus', name: 'Venus', radius: 6.6, size: 0.54, speed: 1.5, wish: 'Bright as Venus, you outshine every star in my sky.' },
-  { key: 'earth', name: 'Earth', radius: 8.8, size: 0.64, speed: 1.0, wish: 'My favorite world in the entire universe is wherever you are.' },
-  { key: 'mars', name: 'Mars', radius: 11.2, size: 0.46, speed: 0.72, wish: 'Warm as Mars, my love for you burns endlessly.' },
-  { key: 'jupiter', name: 'Jupiter', radius: 14.5, size: 1.25, speed: 0.42, wish: 'Vast as Jupiter, wishing you a year of boundless happiness.' },
-  { key: 'saturn', name: 'Saturn', radius: 18.2, size: 1.02, speed: 0.28, hasRing: true, wish: 'Like Saturn’s rings, my heart is forever circled around you.' },
-  { key: 'uranus', name: 'Uranus', radius: 21.6, size: 0.74, speed: 0.18, wish: 'Unique as Uranus, there is no one else like you.' },
-  { key: 'neptune', name: 'Neptune', radius: 24.8, size: 0.72, speed: 0.12, wish: 'Deep as Neptune, wishing you peace, wonder, and love.' },
+  { key: 'mercury', name: 'Mercury', radius: 6.5, size: EARTH_BASE * 0.383, speed: 2.4, wish: 'Swift as Mercury, may joy always find you first.' },
+  { key: 'venus', name: 'Venus', radius: 8.2, size: EARTH_BASE * 0.949, speed: 1.5, wish: 'Bright as Venus, you outshine every star in my sky.' },
+  { key: 'earth', name: 'Earth', radius: 10.0, size: EARTH_BASE * 1.0, speed: 1.0, wish: 'My favorite world in the entire universe is wherever you are.' },
+  { key: 'mars', name: 'Mars', radius: 11.8, size: EARTH_BASE * 0.532, speed: 0.72, wish: 'Warm as Mars, my love for you burns endlessly.' },
+  { key: 'jupiter', name: 'Jupiter', radius: 16.8, size: EARTH_BASE * 11.209, speed: 0.42, wish: 'Vast as Jupiter, wishing you a year of boundless happiness.' },
+  { key: 'saturn', name: 'Saturn', radius: 27.2, size: EARTH_BASE * 9.449, speed: 0.28, hasRing: true, wish: 'Like Saturn’s rings, my heart is forever circled around you.' },
+  { key: 'uranus', name: 'Uranus', radius: 36.0, size: EARTH_BASE * 4.007, speed: 0.18, wish: 'Unique as Uranus, there is no one else like you.' },
+  { key: 'neptune', name: 'Neptune', radius: 40.5, size: EARTH_BASE * 3.883, speed: 0.12, wish: 'Deep as Neptune, wishing you peace, wonder, and love.' },
 ];
 
 const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
@@ -288,7 +291,7 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
   const beamGeometry = useMemo(() => {
     return new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(26.5, 0, 0),
+      new THREE.Vector3(42.5, 0, 0),
     ]);
   }, []);
 
@@ -339,7 +342,7 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
   });
 
   return (
-    <group position={[-2, 1.5, -34]} rotation={[0.42, 0, -0.12]}>
+    <group position={[-4, 1.5, -48]} rotation={[0.42, 0, -0.12]}>
       {/* Textured Glowing Sun */}
       <mesh
         onClick={(e) => {
@@ -355,14 +358,14 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
         onPointerOver={() => (document.body.style.cursor = 'pointer')}
         onPointerOut={() => (document.body.style.cursor = 'auto')}
       >
-        <sphereGeometry args={[2.1, 32, 32]} />
+        <sphereGeometry args={[4.6, 32, 32]} />
         <meshBasicMaterial map={textures.sun} />
       </mesh>
-      <mesh scale={[1.3, 1.3, 1.3]}>
-        <sphereGeometry args={[2.1, 32, 32]} />
+      <mesh scale={[1.25, 1.25, 1.25]}>
+        <sphereGeometry args={[4.6, 32, 32]} />
         <meshBasicMaterial color="#f97316" transparent opacity={0.18} />
       </mesh>
-      <pointLight intensity={isAligned ? 6 : 4} distance={60} color="#fde68a" />
+      <pointLight intensity={isAligned ? 6 : 4} distance={95} color="#fde68a" />
 
       {/* Alignment Ray */}
       <line ref={beamRef} geometry={beamGeometry} visible={false}>
@@ -413,8 +416,8 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
             )}
             {planet.hasRing && (
               <mesh rotation={[Math.PI / 2.3, 0.2, 0]}>
-                <ringGeometry args={[1.38, 2.15, 48]} />
-                <meshBasicMaterial color="#fde68a" transparent opacity={0.7} side={THREE.DoubleSide} />
+                <ringGeometry args={[planet.size * 1.3, planet.size * 2.25, 64]} />
+                <meshBasicMaterial color="#fde68a" transparent opacity={0.65} side={THREE.DoubleSide} />
               </mesh>
             )}
           </group>

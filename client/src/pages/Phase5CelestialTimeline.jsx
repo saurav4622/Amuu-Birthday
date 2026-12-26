@@ -1,4 +1,4 @@
-import { Float, OrbitControls, Sparkles, Stars, useTexture } from '@react-three/drei';
+import { OrbitControls, Sparkles, Stars, useTexture } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -89,31 +89,104 @@ const createGlowTexture = () => {
   return new THREE.CanvasTexture(canvas);
 };
 
-// --- 3D Components ---
+// --- 🎨 Procedural Planet & Sun Textures ---
+const createCelestialTexture = (type) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
 
-const RealisticEarthDecor = () => {
-  const earthRef = useRef();
-  const earthTexture = useTexture(
-    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg'
-  );
-  useFrame(() => {
-    if (earthRef.current) earthRef.current.rotation.y += 0.0008;
-  });
-  return (
-    <Float speed={1.5} rotationIntensity={0.2} floatIntensity={0.5}>
-      <group position={[40, -15, -50]} rotation={[0.2, 0, 0]}>
-        <mesh ref={earthRef}>
-          <sphereGeometry args={[14, 64, 64]} />
-          <meshStandardMaterial map={earthTexture} color="#a3a3a3" roughness={1} metalness={0.1} />
-        </mesh>
-        <mesh scale={[1.02, 1.02, 1.02]}>
-          <sphereGeometry args={[14, 32, 32]} />
-          <meshBasicMaterial color="#4facfe" transparent opacity={0.15} side={THREE.BackSide} />
-        </mesh>
-      </group>
-    </Float>
-  );
+  if (type === 'sun') {
+    const grad = ctx.createLinearGradient(0, 0, 256, 128);
+    grad.addColorStop(0, '#fef08a');
+    grad.addColorStop(0.5, '#f59e0b');
+    grad.addColorStop(1, '#ea580c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 160; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(194,65,12,0.25)';
+      ctx.beginPath();
+      ctx.arc((i * 47) % 256, (i * 29) % 128, 3 + (i % 7), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (type === 'mercury') {
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(75,85,99,0.5)' : 'rgba(209,213,219,0.35)';
+      ctx.beginPath();
+      ctx.arc((i * 53) % 256, (i * 37) % 128, 2 + (i % 6), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (type === 'venus') {
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#fef3c7');
+    grad.addColorStop(0.35, '#f59e0b');
+    grad.addColorStop(0.7, '#fcd34d');
+    grad.addColorStop(1, '#d97706');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    for (let y = 8; y < 128; y += 14) {
+      ctx.fillStyle = 'rgba(255,251,235,0.22)';
+      ctx.fillRect(0, y, 256, 5);
+    }
+  } else if (type === 'mars') {
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#e2e8f0'); // Polar cap
+    grad.addColorStop(0.1, '#c2410c');
+    grad.addColorStop(0.5, '#ea580c');
+    grad.addColorStop(0.9, '#9a3412');
+    grad.addColorStop(1, '#e2e8f0');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 45; i++) {
+      ctx.fillStyle = 'rgba(67,20,7,0.32)';
+      ctx.beginPath();
+      ctx.arc((i * 61) % 256, 16 + ((i * 23) % 96), 4 + (i % 8), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (type === 'jupiter') {
+    const bands = ['#fde68a', '#d97706', '#fef3c7', '#b45309', '#fed7aa', '#92400e', '#fde68a', '#c2410c'];
+    bands.forEach((c, idx) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(0, idx * 16, 256, 16);
+    });
+    // Great Red Spot
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.ellipse(150, 78, 22, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'saturn') {
+    const bands = ['#fef9c3', '#eab308', '#fde68a', '#ca8a04', '#fef08a', '#a16207', '#fde047', '#fef3c7'];
+    bands.forEach((c, idx) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(0, idx * 16, 256, 16);
+    });
+  } else if (type === 'uranus') {
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#cffafe');
+    grad.addColorStop(0.5, '#22d3ee');
+    grad.addColorStop(1, '#0891b2');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+  } else if (type === 'neptune') {
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#60a5fa');
+    grad.addColorStop(0.5, '#2563eb');
+    grad.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = 'rgba(191,219,254,0.3)';
+    ctx.fillRect(0, 44, 256, 7);
+    ctx.fillRect(0, 82, 256, 5);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
 };
+
+// --- 3D Components ---
 
 const RealisticMoonMain = ({ date, onMoonClick }) => {
   const ref = useRef();
@@ -156,28 +229,54 @@ const RealisticMoonMain = ({ date, onMoonClick }) => {
   );
 };
 
-// --- 🪐 3D Solar System (Aligns on Her Birthday) ---
+// --- 🪐 3D Solar System (Textured, Revolving, & Aligns on Her Birthday) ---
 const PLANETS = [
-  { name: 'Mercury', radius: 3.4, size: 0.24, color: '#a8a29e', speed: 4.15, wish: 'Swift as Mercury, may joy always find you first.' },
-  { name: 'Venus', radius: 4.8, size: 0.38, color: '#fde68a', speed: 1.62, wish: 'Bright as Venus, you outshine every star in my sky.' },
-  { name: 'Earth', radius: 6.4, size: 0.44, color: '#38bdf8', speed: 1.0, wish: 'My favorite world in the entire universe is wherever you are.' },
-  { name: 'Mars', radius: 8.0, size: 0.32, color: '#fb7185', speed: 0.53, wish: 'Warm as Mars, my love for you burns endlessly.' },
-  { name: 'Jupiter', radius: 10.5, size: 0.85, color: '#fdba74', speed: 0.084, wish: 'Vast as Jupiter, wishing you a year of boundless happiness.' },
-  { name: 'Saturn', radius: 13.4, size: 0.72, color: '#fcd34d', speed: 0.034, hasRing: true, wish: 'Like Saturn’s rings, my heart is forever circled around you.' },
-  { name: 'Uranus', radius: 16.0, size: 0.52, color: '#67e8f9', speed: 0.012, wish: 'Unique as Uranus, there is no one else like you.' },
-  { name: 'Neptune', radius: 18.4, size: 0.5, color: '#60a5fa', speed: 0.006, wish: 'Deep as Neptune, wishing you peace, wonder, and love.' },
+  { key: 'mercury', name: 'Mercury', radius: 4.6, size: 0.36, speed: 2.4, wish: 'Swift as Mercury, may joy always find you first.' },
+  { key: 'venus', name: 'Venus', radius: 6.6, size: 0.54, speed: 1.5, wish: 'Bright as Venus, you outshine every star in my sky.' },
+  { key: 'earth', name: 'Earth', radius: 8.8, size: 0.64, speed: 1.0, wish: 'My favorite world in the entire universe is wherever you are.' },
+  { key: 'mars', name: 'Mars', radius: 11.2, size: 0.46, speed: 0.72, wish: 'Warm as Mars, my love for you burns endlessly.' },
+  { key: 'jupiter', name: 'Jupiter', radius: 14.5, size: 1.25, speed: 0.42, wish: 'Vast as Jupiter, wishing you a year of boundless happiness.' },
+  { key: 'saturn', name: 'Saturn', radius: 18.2, size: 1.02, speed: 0.28, hasRing: true, wish: 'Like Saturn’s rings, my heart is forever circled around you.' },
+  { key: 'uranus', name: 'Uranus', radius: 21.6, size: 0.74, speed: 0.18, wish: 'Unique as Uranus, there is no one else like you.' },
+  { key: 'neptune', name: 'Neptune', radius: 24.8, size: 0.72, speed: 0.12, wish: 'Deep as Neptune, wishing you peace, wonder, and love.' },
 ];
 
 const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
   const planetRefs = useRef([]);
   const beamRef = useRef();
-  const anglesRef = useRef(PLANETS.map((_, i) => i * 0.9));
+  const anglesRef = useRef(PLANETS.map((_, i) => i * 0.95));
+  const orbitClockRef = useRef(0);
 
-  // Precompute orbital ring points for each planet
+  const earthTexture = useTexture(
+    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg'
+  );
+
+  const textures = useMemo(() => {
+    return {
+      sun: createCelestialTexture('sun'),
+      mercury: createCelestialTexture('mercury'),
+      venus: createCelestialTexture('venus'),
+      earth: earthTexture,
+      mars: createCelestialTexture('mars'),
+      jupiter: createCelestialTexture('jupiter'),
+      saturn: createCelestialTexture('saturn'),
+      uranus: createCelestialTexture('uranus'),
+      neptune: createCelestialTexture('neptune'),
+    };
+  }, [earthTexture]);
+
+  useEffect(() => {
+    return () => {
+      Object.entries(textures).forEach(([key, tex]) => {
+        if (key !== 'earth') tex.dispose();
+      });
+    };
+  }, [textures]);
+
   const orbitGeometries = useMemo(() => {
     return PLANETS.map((p) => {
       const pts = [];
-      const segs = 72;
+      const segs = 84;
       for (let i = 0; i <= segs; i++) {
         const a = (i / segs) * Math.PI * 2;
         pts.push(new THREE.Vector3(Math.cos(a) * p.radius, 0, Math.sin(a) * p.radius));
@@ -189,7 +288,7 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
   const beamGeometry = useMemo(() => {
     return new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(20, 0, 0),
+      new THREE.Vector3(26.5, 0, 0),
     ]);
   }, []);
 
@@ -205,26 +304,30 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
     return (date.getTime() - j2000) / (1000 * 60 * 60 * 24);
   }, [date]);
 
-  const ALIGN_ANGLE = -0.35; // Clean diagonal alignment line
+  const ALIGN_ANGLE = -0.18;
 
   useFrame((_, delta) => {
+    if (!isAligned) {
+      orbitClockRef.current += delta * 0.22;
+    }
+
     PLANETS.forEach((planet, idx) => {
       const mesh = planetRefs.current[idx];
       if (!mesh) return;
 
       const targetAngle = isAligned
         ? ALIGN_ANGLE
-        : (daysSinceJ2000 * 0.0172 * planet.speed + idx * 1.1) % (Math.PI * 2);
+        : (daysSinceJ2000 * 0.004 * planet.speed + orbitClockRef.current * planet.speed + idx * 1.05) %
+          (Math.PI * 2);
 
-      // Shortest angular interpolation
       let diff = targetAngle - anglesRef.current[idx];
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      anglesRef.current[idx] += diff * Math.min(1, delta * (isAligned ? 2.4 : 3.5));
+      anglesRef.current[idx] += diff * Math.min(1, delta * (isAligned ? 2.2 : 4.0));
       const a = anglesRef.current[idx];
       mesh.position.set(Math.cos(a) * planet.radius, 0, Math.sin(a) * planet.radius);
-      mesh.rotation.y += delta * 0.4;
+      mesh.rotation.y += delta * 0.45;
     });
 
     if (beamRef.current) {
@@ -236,8 +339,8 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
   });
 
   return (
-    <group position={[0, 1.5, -26]} rotation={[0.45, 0, -0.16]}>
-      {/* Glowing Sun */}
+    <group position={[-2, 1.5, -34]} rotation={[0.42, 0, -0.12]}>
+      {/* Textured Glowing Sun */}
       <mesh
         onClick={(e) => {
           e.stopPropagation();
@@ -252,28 +355,28 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
         onPointerOver={() => (document.body.style.cursor = 'pointer')}
         onPointerOut={() => (document.body.style.cursor = 'auto')}
       >
-        <sphereGeometry args={[1.6, 32, 32]} />
-        <meshBasicMaterial color="#fbbf24" />
+        <sphereGeometry args={[2.1, 32, 32]} />
+        <meshBasicMaterial map={textures.sun} />
       </mesh>
-      <mesh scale={[1.35, 1.35, 1.35]}>
-        <sphereGeometry args={[1.6, 32, 32]} />
-        <meshBasicMaterial color="#f97316" transparent opacity={0.22} />
+      <mesh scale={[1.3, 1.3, 1.3]}>
+        <sphereGeometry args={[2.1, 32, 32]} />
+        <meshBasicMaterial color="#f97316" transparent opacity={0.18} />
       </mesh>
-      <pointLight intensity={isAligned ? 5 : 3} distance={45} color="#fde68a" />
+      <pointLight intensity={isAligned ? 6 : 4} distance={60} color="#fde68a" />
 
-      {/* Alignment Beam when all planets align */}
+      {/* Alignment Ray */}
       <line ref={beamRef} geometry={beamGeometry} visible={false}>
-        <lineBasicMaterial color="#fda4af" transparent opacity={0.55} />
+        <lineBasicMaterial color="#fda4af" transparent opacity={0.5} />
       </line>
 
-      {/* Orbital Rings & Planets */}
+      {/* Orbital Rings & Textured Planets */}
       {PLANETS.map((planet, idx) => (
         <group key={planet.name}>
           <line geometry={orbitGeometries[idx]}>
             <lineBasicMaterial
               color={isAligned ? '#f472b6' : '#94a3b8'}
               transparent
-              opacity={isAligned ? 0.22 : 0.12}
+              opacity={isAligned ? 0.24 : 0.14}
             />
           </line>
           <group
@@ -292,18 +395,26 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
             onPointerOut={() => (document.body.style.cursor = 'auto')}
           >
             <mesh>
-              <sphereGeometry args={[planet.size, 24, 24]} />
+              <sphereGeometry args={[planet.size, 32, 32]} />
               <meshStandardMaterial
-                color={planet.color}
-                emissive={planet.color}
-                emissiveIntensity={isAligned ? 0.55 : 0.25}
-                roughness={0.5}
+                map={textures[planet.key]}
+                emissiveMap={textures[planet.key]}
+                emissive="#ffffff"
+                emissiveIntensity={isAligned ? 0.35 : 0.22}
+                roughness={0.75}
+                metalness={0.05}
               />
             </mesh>
+            {planet.key === 'earth' && (
+              <mesh scale={[1.08, 1.08, 1.08]}>
+                <sphereGeometry args={[planet.size, 24, 24]} />
+                <meshBasicMaterial color="#4facfe" transparent opacity={0.18} side={THREE.BackSide} />
+              </mesh>
+            )}
             {planet.hasRing && (
-              <mesh rotation={[Math.PI / 2.4, 0, 0]}>
-                <ringGeometry args={[1.05, 1.55, 32]} />
-                <meshBasicMaterial color="#fde68a" transparent opacity={0.65} side={THREE.DoubleSide} />
+              <mesh rotation={[Math.PI / 2.3, 0.2, 0]}>
+                <ringGeometry args={[1.38, 2.15, 48]} />
+                <meshBasicMaterial color="#fde68a" transparent opacity={0.7} side={THREE.DoubleSide} />
               </mesh>
             )}
           </group>
@@ -959,7 +1070,6 @@ export default function CelestialTimeline() {
           <SolarSystem date={date} isAligned={isBirthdayAligned} onPlanetClick={setActiveTooltip} />
           <directionalLight position={[50, 20, 30]} intensity={2.5} color="#ffffff" />
           <ambientLight intensity={1.5} color="#ffffff" />
-          <RealisticEarthDecor />
           <RealisticMoonMain date={date} onMoonClick={setActiveTooltip} />
           <InteractiveStarField
             date={date}

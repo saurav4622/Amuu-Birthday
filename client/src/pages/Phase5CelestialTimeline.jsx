@@ -156,155 +156,12 @@ const RealisticMoonMain = ({ date, onMoonClick }) => {
   );
 };
 
-// --- 🌷 3D Blooming Tulip (Mesh + Stardust) ---
-const SingleTulip = ({ position, rotation, scale = 1, petalColor = '#fb7185', emissiveColor = '#be185d' }) => {
-  const petalGeometry = useMemo(() => {
-    // Sculpt a cupped 3D tulip petal profile with LatheGeometry
-    const points = [
-      new THREE.Vector2(0.0, 0.0),
-      new THREE.Vector2(0.45, 0.25),
-      new THREE.Vector2(0.75, 0.9),
-      new THREE.Vector2(0.72, 1.65),
-      new THREE.Vector2(0.4, 2.25),
-      new THREE.Vector2(0.05, 2.45),
-    ];
-    return new THREE.LatheGeometry(points, 16, 0, Math.PI * 0.72);
-  }, []);
-
-  const leafGeometry = useMemo(() => {
-    const points = [
-      new THREE.Vector2(0.0, 0.0),
-      new THREE.Vector2(0.25, 0.7),
-      new THREE.Vector2(0.32, 1.6),
-      new THREE.Vector2(0.18, 2.5),
-      new THREE.Vector2(0.0, 3.1),
-    ];
-    return new THREE.LatheGeometry(points, 12, 0, Math.PI * 0.45);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      petalGeometry.dispose();
-      leafGeometry.dispose();
-    };
-  }, [petalGeometry, leafGeometry]);
-
-  const outerAngles = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
-  const innerAngles = [Math.PI / 3, Math.PI, (Math.PI * 5) / 3];
-
-  return (
-    <group position={position} rotation={rotation} scale={scale}>
-      {/* Stem */}
-      <mesh position={[0, -1.9, 0]}>
-        <cylinderGeometry args={[0.075, 0.1, 4.0, 12]} />
-        <meshStandardMaterial color="#15803d" emissive="#064e3b" emissiveIntensity={0.4} roughness={0.6} />
-      </mesh>
-
-      {/* Two curved 3D leaves */}
-      <mesh geometry={leafGeometry} position={[0.08, -3.4, 0]} rotation={[0.25, 0.4, -0.35]}>
-        <meshStandardMaterial color="#16a34a" emissive="#065f46" emissiveIntensity={0.35} side={THREE.DoubleSide} roughness={0.5} />
-      </mesh>
-      <mesh geometry={leafGeometry} position={[-0.08, -3.1, 0]} rotation={[-0.2, Math.PI + 0.3, -0.3]}>
-        <meshStandardMaterial color="#22c55e" emissive="#065f46" emissiveIntensity={0.35} side={THREE.DoubleSide} roughness={0.5} />
-      </mesh>
-
-      {/* Outer cupped petals */}
-      {outerAngles.map((angle, idx) => (
-        <mesh
-          key={`outer-${idx}`}
-          geometry={petalGeometry}
-          position={[0, 0, 0]}
-          rotation={[0.14, angle, 0]}
-        >
-          <meshStandardMaterial
-            color={petalColor}
-            emissive={emissiveColor}
-            emissiveIntensity={0.65}
-            transparent
-            opacity={0.88}
-            roughness={0.25}
-            metalness={0.15}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
-
-      {/* Inner overlapping petals */}
-      {innerAngles.map((angle, idx) => (
-        <mesh
-          key={`inner-${idx}`}
-          geometry={petalGeometry}
-          position={[0, 0.08, 0]}
-          rotation={[0.06, angle, 0]}
-          scale={[0.88, 0.96, 0.88]}
-        >
-          <meshStandardMaterial
-            color="#fda4af"
-            emissive="#f43f5e"
-            emissiveIntensity={0.75}
-            transparent
-            opacity={0.92}
-            roughness={0.2}
-            metalness={0.15}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
-
-      {/* Warm glowing stamen core */}
-      <mesh position={[0, 0.85, 0]}>
-        <sphereGeometry args={[0.22, 16, 16]} />
-        <meshBasicMaterial color="#fde047" />
-      </mesh>
-      <pointLight position={[0, 1.2, 0.5]} intensity={3} distance={10} color="#fda4af" />
-    </group>
-  );
-};
-
-const CelestialTulipBouquet = ({ visible, date, onTulipClick }) => {
-  const groupRef = useRef();
-  const scaleRef = useRef(0.001);
-
-  useFrame((_, delta) => {
-    if (!groupRef.current) return;
-    const target = visible ? 1 : 0.001;
-    scaleRef.current = THREE.MathUtils.lerp(scaleRef.current, target, Math.min(1, delta * 3));
-    groupRef.current.scale.setScalar(scaleRef.current);
-    groupRef.current.visible = scaleRef.current > 0.02;
-    if (visible) {
-      groupRef.current.rotation.y += delta * 0.35;
-    }
-  });
-
-  return (
-    <group
-      ref={groupRef}
-      position={[0, -0.5, 6]}
-      onClick={(e) => {
-        if (!visible) return;
-        e.stopPropagation();
-        onTulipClick({
-          title: 'Tulips in the Stars',
-          subtitle: formatCompact(date),
-          body: 'The universe bloomed with 3D tulips the day you were born.',
-        });
-      }}
-      onPointerOver={() => visible && (document.body.style.cursor = 'pointer')}
-      onPointerOut={() => (document.body.style.cursor = 'auto')}
-    >
-      <SingleTulip position={[0, 1.0, 0]} rotation={[0.05, 0, 0]} scale={1.15} petalColor="#fb7185" emissiveColor="#e11d48" />
-      <SingleTulip position={[-2.1, 0.1, 0.8]} rotation={[0.15, 0.6, 0.25]} scale={0.9} petalColor="#f472b6" emissiveColor="#db2777" />
-      <SingleTulip position={[2.1, 0.2, -0.6]} rotation={[-0.1, -0.5, -0.25]} scale={0.92} petalColor="#fda4af" emissiveColor="#be123c" />
-    </group>
-  );
-};
-
 // --- ✨ Interactive Constellations ---
 const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStarClick }) => {
   const pointsRef = useRef();
   const lineRef = useRef();
-  const groupRef = useRef();
-  const count = 40;
+  const tulipAngleRef = useRef(0);
+  const count = 72;
   const starTexture = useMemo(() => createGlowTexture(), []);
 
   useEffect(() => () => starTexture.dispose(), [starTexture]);
@@ -322,32 +179,52 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
     return hp;
   }, []);
 
-  // 🌷 3D STARRY TULIP HALO + CONSTELLATION
+  // 🌷 3D TULIP CONSTELLATION (purely stars & lines in 3D space)
   const tulipPos = useMemo(() => {
     const tp = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      if (i < 24) {
-        // 3D cupped tulip crown spiral around the bouquet
-        const t = (i / 24) * Math.PI * 2;
-        const ring = 4.2 + Math.sin(t * 3) * 1.4;
-        const y = 1.2 + Math.cos(t * 3) * 2.2 + Math.sin(i * 0.7) * 1.1;
-        tp[i * 3] = Math.cos(t) * ring;
-        tp[i * 3 + 1] = y;
-        tp[i * 3 + 2] = 6 + Math.sin(t) * ring;
-      } else if (i < 32) {
-        // 3D stem & leaf arc
-        const k = (i - 24) / 7;
-        tp[i * 3] = Math.sin(k * Math.PI) * 1.4;
-        tp[i * 3 + 1] = -0.5 - k * 4.5;
-        tp[i * 3 + 2] = 6 + Math.cos(k * Math.PI) * 1.2;
-      } else {
-        // Outer floating 3D stardust halo
-        const t = ((i - 32) / 8) * Math.PI * 2;
-        tp[i * 3] = Math.cos(t) * 7.5;
-        tp[i * 3 + 1] = Math.sin(t * 2) * 3.5;
-        tp[i * 3 + 2] = 6 + Math.sin(t) * 7.5;
+    const centerZ = 7;
+
+    // 1. Cupped 3D petals: 4 overlapping petals (12 points each = 48 points)
+    for (let p = 0; p < 4; p++) {
+      const baseAngle = (p / 4) * Math.PI * 2;
+      for (let j = 0; j < 12; j++) {
+        const idx = p * 12 + j;
+        const u = j / 11; // 0 -> 1 around one petal loop
+        const h = Math.sin(u * Math.PI); // 0 at base, 1 at tip, 0 at base
+        const widthOffset = (u - 0.5) * 0.95; // angular spread of petal
+        const angle = baseAngle + widthOffset;
+        const radius = 0.7 + Math.sin(h * Math.PI * 0.82) * 3.4;
+        const y = 0.5 + h * 7.2;
+
+        tp[idx * 3] = Math.cos(angle) * radius;
+        tp[idx * 3 + 1] = y;
+        tp[idx * 3 + 2] = centerZ + Math.sin(angle) * radius;
       }
     }
+
+    // 2. 3D Stem (8 points: 48..55)
+    for (let j = 0; j < 8; j++) {
+      const idx = 48 + j;
+      const u = j / 7;
+      tp[idx * 3] = Math.sin(u * Math.PI) * 0.45;
+      tp[idx * 3 + 1] = 0.5 - u * 9.0;
+      tp[idx * 3 + 2] = centerZ + Math.cos(u * Math.PI) * 0.35;
+    }
+
+    // 3. Two 3D curved leaves (8 points each: 56..71)
+    for (let l = 0; l < 2; l++) {
+      const dir = l === 0 ? -1 : 1;
+      const zTilt = l === 0 ? 1.8 : -1.8;
+      for (let j = 0; j < 8; j++) {
+        const idx = 56 + l * 8 + j;
+        const u = j / 7;
+        const arc = Math.sin(u * Math.PI);
+        tp[idx * 3] = dir * (u * 4.4);
+        tp[idx * 3 + 1] = -7.5 + arc * 5.2 + u * 1.2;
+        tp[idx * 3 + 2] = centerZ + arc * zTilt;
+      }
+    }
+
     return tp;
   }, []);
 
@@ -381,16 +258,38 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
 
   const drawCount = useRef(0);
   useFrame((_, delta) => {
+    if (isAmuuDate) {
+      tulipAngleRef.current += delta * 0.45;
+    } else {
+      tulipAngleRef.current = 0;
+    }
+
+    const cosA = Math.cos(tulipAngleRef.current);
+    const sinA = Math.sin(tulipAngleRef.current);
+    const centerZ = 7;
+
     const pos = pointsRef.current.geometry.attributes.position.array;
     for (let i = 0; i < count; i++) {
-      let target;
-      if (isFirstDate) target = [heartPos[i * 3], heartPos[i * 3 + 1], heartPos[i * 3 + 2]];
-      else if (isAmuuDate) target = [tulipPos[i * 3], tulipPos[i * 3 + 1], tulipPos[i * 3 + 2]];
-      else target = [randPos[i * 3], randPos[i * 3 + 1], randPos[i * 3 + 2]];
+      let tx, ty, tz;
+      if (isFirstDate) {
+        tx = heartPos[i * 3];
+        ty = heartPos[i * 3 + 1];
+        tz = heartPos[i * 3 + 2];
+      } else if (isAmuuDate) {
+        const lx = tulipPos[i * 3];
+        const lz = tulipPos[i * 3 + 2] - centerZ;
+        tx = lx * cosA - lz * sinA;
+        ty = tulipPos[i * 3 + 1];
+        tz = centerZ + lx * sinA + lz * cosA;
+      } else {
+        tx = randPos[i * 3];
+        ty = randPos[i * 3 + 1];
+        tz = randPos[i * 3 + 2];
+      }
 
-      pos[i * 3] = THREE.MathUtils.lerp(pos[i * 3], target[0], 2 * delta);
-      pos[i * 3 + 1] = THREE.MathUtils.lerp(pos[i * 3 + 1], target[1], 2 * delta);
-      pos[i * 3 + 2] = THREE.MathUtils.lerp(pos[i * 3 + 2], target[2], 2 * delta);
+      pos[i * 3] = THREE.MathUtils.lerp(pos[i * 3], tx, 2.2 * delta);
+      pos[i * 3 + 1] = THREE.MathUtils.lerp(pos[i * 3 + 1], ty, 2.2 * delta);
+      pos[i * 3 + 2] = THREE.MathUtils.lerp(pos[i * 3 + 2], tz, 2.2 * delta);
     }
     pointsRef.current.geometry.attributes.position.needsUpdate = true;
     if (lineRef.current) {
@@ -398,7 +297,7 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
       lineRef.current.geometry.attributes.position.needsUpdate = true;
     }
     if (isSettled && drawCount.current < count) {
-      drawCount.current += 20 * delta;
+      drawCount.current += 35 * delta;
       lineRef.current.geometry.setDrawRange(0, Math.floor(drawCount.current));
     } else if (!isSettled) {
       drawCount.current = 0;
@@ -407,7 +306,7 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
   });
 
   return (
-    <group ref={groupRef}>
+    <group>
       <line ref={lineRef}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" count={count} array={initialPos.slice()} itemSize={3} />
@@ -732,7 +631,6 @@ export default function CelestialTimeline() {
           <ambientLight intensity={1.5} color="#ffffff" />
           <RealisticEarthDecor />
           <RealisticMoonMain date={date} onMoonClick={setActiveTooltip} />
-          <CelestialTulipBouquet visible={isAmuuDate} date={date} onTulipClick={setActiveTooltip} />
           <InteractiveStarField
             date={date}
             isFirstDate={isFirstDate}

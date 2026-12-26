@@ -188,47 +188,6 @@ const createCelestialTexture = (type) => {
 
 // --- 3D Components ---
 
-const RealisticMoonMain = ({ date, onMoonClick }) => {
-  const ref = useRef();
-  const texture = useTexture(
-    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg'
-  );
-  const moonData = useMemo(() => getMoonDetails(date), [date]);
-  const lightPos = useMemo(() => {
-    const r = 25;
-    return [
-      Math.sin(moonData.phaseValue * Math.PI * 2) * r,
-      0,
-      -Math.cos(moonData.phaseValue * Math.PI * 2) * r,
-    ];
-  }, [moonData]);
-  useFrame(() => {
-    if (ref.current) ref.current.rotation.y += 0.0005;
-  });
-  return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onMoonClick({
-          title: 'Lunar Phase Data',
-          subtitle: formatCompact(date),
-          body: `Phase: ${moonData.phaseName}\nIllumination: ${moonData.fraction}%`,
-        });
-      }}
-      onPointerOver={() => (document.body.style.cursor = 'pointer')}
-      onPointerOut={() => (document.body.style.cursor = 'auto')}
-    >
-      <ambientLight intensity={0.02} />
-      <directionalLight position={lightPos} intensity={4.5} color="#fff4e0" />
-      <directionalLight position={[0, 0, -10]} intensity={0.1} color="#64748b" />
-      <mesh ref={ref} rotation={[0.2, Math.PI, 0]}>
-        <sphereGeometry args={[0.55, 64, 64]} />
-        <meshStandardMaterial map={texture} color="#a3a3a3" roughness={1} metalness={0.1} />
-      </mesh>
-    </group>
-  );
-};
-
 // --- 🪐 3D Solar System (True Relative Planet Sizes, Textured, Revolving, & Aligns on Birthday) ---
 // Planet radii are strictly proportional to real-world diameters relative to Earth (0.30):
 // Mercury 0.383x, Venus 0.949x, Earth 1.000x, Mars 0.532x, Jupiter 11.209x, Saturn 9.449x, Uranus 4.007x, Neptune 3.883x
@@ -246,13 +205,16 @@ const PLANETS = [
 
 const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
   const planetRefs = useRef([]);
+  const moonRef = useRef();
   const beamRef = useRef();
   const anglesRef = useRef(PLANETS.map((_, i) => i * 0.95));
   const orbitClockRef = useRef(0);
 
-  const earthTexture = useTexture(
-    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg'
-  );
+  const [earthTexture, moonTexture] = useTexture([
+    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg',
+    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg',
+  ]);
+  const moonData = useMemo(() => getMoonDetails(date), [date]);
 
   const textures = useMemo(() => {
     return {
@@ -333,6 +295,14 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
       mesh.rotation.y += delta * 0.45;
     });
 
+    if (moonRef.current) {
+      const moonAngle = isAligned
+        ? 0.4
+        : moonData.phaseValue * Math.PI * 2 + orbitClockRef.current * 4.5;
+      moonRef.current.position.set(Math.cos(moonAngle) * 0.72, 0.08, Math.sin(moonAngle) * 0.72);
+      moonRef.current.rotation.y += delta * 0.6;
+    }
+
     if (beamRef.current) {
       beamRef.current.visible = isAligned;
       if (isAligned) {
@@ -409,10 +379,39 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
               />
             </mesh>
             {planet.key === 'earth' && (
-              <mesh scale={[1.08, 1.08, 1.08]}>
-                <sphereGeometry args={[planet.size, 24, 24]} />
-                <meshBasicMaterial color="#4facfe" transparent opacity={0.18} side={THREE.BackSide} />
-              </mesh>
+              <>
+                <mesh scale={[1.08, 1.08, 1.08]}>
+                  <sphereGeometry args={[planet.size, 24, 24]} />
+                  <meshBasicMaterial color="#4facfe" transparent opacity={0.18} side={THREE.BackSide} />
+                </mesh>
+                {/* Moon orbiting Earth inside the Solar System */}
+                <mesh
+                  ref={moonRef}
+                  position={[0.72, 0.08, 0]}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPlanetClick({
+                      title: '🌙 The Moon (Lunar Phase Data)',
+                      subtitle: formatCompact(date),
+                      body: `Phase: ${moonData.phaseName}\nIllumination: ${moonData.fraction}%`,
+                    });
+                  }}
+                  onPointerOver={(e) => {
+                    e.stopPropagation();
+                    document.body.style.cursor = 'pointer';
+                  }}
+                  onPointerOut={() => (document.body.style.cursor = 'auto')}
+                >
+                  <sphereGeometry args={[planet.size * 0.32, 24, 24]} />
+                  <meshStandardMaterial
+                    map={moonTexture}
+                    emissiveMap={moonTexture}
+                    emissive="#ffffff"
+                    emissiveIntensity={0.25}
+                    roughness={0.9}
+                  />
+                </mesh>
+              </>
             )}
             {planet.hasRing && (
               <mesh rotation={[Math.PI / 2.3, 0.2, 0]}>
@@ -1073,7 +1072,6 @@ export default function CelestialTimeline() {
           <SolarSystem date={date} isAligned={isBirthdayAligned} onPlanetClick={setActiveTooltip} />
           <directionalLight position={[50, 20, 30]} intensity={2.5} color="#ffffff" />
           <ambientLight intensity={1.5} color="#ffffff" />
-          <RealisticMoonMain date={date} onMoonClick={setActiveTooltip} />
           <InteractiveStarField
             date={date}
             isFirstDate={isFirstDate}

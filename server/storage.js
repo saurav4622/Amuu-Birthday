@@ -154,7 +154,10 @@ export const deleteSession = async (token) => {
 export const saveBirthdayContent = async (phaseId, data) => {
   if (firestore) {
     await firestore.collection('birthdayContent').doc(phaseId).set(data);
-  } else {
-    memory.set(`birthdayContent/${phaseId}`, data);
+    return;
   }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not configured on the server; content could not be persisted to Firestore.');
+  }
+  memory.set(`birthdayContent/${phaseId}`, data);
 };

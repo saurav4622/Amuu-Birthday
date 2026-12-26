@@ -222,7 +222,7 @@ const RealisticMoonMain = ({ date, onMoonClick }) => {
       <directionalLight position={lightPos} intensity={4.5} color="#fff4e0" />
       <directionalLight position={[0, 0, -10]} intensity={0.1} color="#64748b" />
       <mesh ref={ref} rotation={[0.2, Math.PI, 0]}>
-        <sphereGeometry args={[2.5, 64, 64]} />
+        <sphereGeometry args={[0.55, 64, 64]} />
         <meshStandardMaterial map={texture} color="#a3a3a3" roughness={1} metalness={0.1} />
       </mesh>
     </group>

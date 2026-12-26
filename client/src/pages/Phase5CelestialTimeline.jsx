@@ -1,5 +1,5 @@
 import { OrbitControls, Sparkles, Stars, useTexture } from '@react-three/drei';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -188,7 +188,49 @@ const createCelestialTexture = (type) => {
 
 // --- 3D Components ---
 
-// --- 🪐 3D Solar System (True Relative Planet Sizes, Textured, Revolving, & Aligns on Birthday) ---
+// --- 🌙 Main Attraction: Realistic Moon ---
+const RealisticMoonMain = ({ date, onMoonClick }) => {
+  const ref = useRef();
+  const texture = useTexture(
+    'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg'
+  );
+  const moonData = useMemo(() => getMoonDetails(date), [date]);
+  const lightPos = useMemo(() => {
+    const r = 25;
+    return [
+      Math.sin(moonData.phaseValue * Math.PI * 2) * r,
+      0,
+      -Math.cos(moonData.phaseValue * Math.PI * 2) * r,
+    ];
+  }, [moonData]);
+  useFrame(() => {
+    if (ref.current) ref.current.rotation.y += 0.0005;
+  });
+  return (
+    <group
+      onClick={(e) => {
+        e.stopPropagation();
+        onMoonClick({
+          title: '🌙 Lunar Phase Data',
+          subtitle: formatCompact(date),
+          body: `Phase: ${moonData.phaseName}\nIllumination: ${moonData.fraction}%`,
+        });
+      }}
+      onPointerOver={() => (document.body.style.cursor = 'pointer')}
+      onPointerOut={() => (document.body.style.cursor = 'auto')}
+    >
+      <ambientLight intensity={0.04} />
+      <directionalLight position={lightPos} intensity={4.5} color="#fff4e0" />
+      <directionalLight position={[0, 0, -10]} intensity={0.12} color="#64748b" />
+      <mesh ref={ref} rotation={[0.2, Math.PI, 0]}>
+        <sphereGeometry args={[1.8, 64, 64]} />
+        <meshStandardMaterial map={texture} color="#b8b8b8" roughness={1} metalness={0.08} />
+      </mesh>
+    </group>
+  );
+};
+
+// --- 🪐 3D Solar System (True Relative Planet Sizes, Textured, Revolving, & Interactive) ---
 // Planet radii are strictly proportional to real-world diameters relative to Earth (0.30):
 // Mercury 0.383x, Venus 0.949x, Earth 1.000x, Mars 0.532x, Jupiter 11.209x, Saturn 9.449x, Uranus 4.007x, Neptune 3.883x
 const EARTH_BASE = 0.3;
@@ -203,8 +245,7 @@ const PLANETS = [
   { key: 'neptune', name: 'Neptune', radius: 40.5, size: EARTH_BASE * 3.883, speed: 0.12, wish: 'Deep as Neptune, wishing you peace, wonder, and love.' },
 ];
 
-const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
-  const planetRefs = useRef([]);
+const SolarSystem = ({ date, isAligned, sunRef, planetRefs, onSelectBody }) => {
   const moonRef = useRef();
   const beamRef = useRef();
   const anglesRef = useRef(PLANETS.map((_, i) => i * 0.95));
@@ -315,15 +356,19 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
     <group position={[-4, 1.5, -48]} rotation={[0.42, 0, -0.12]}>
       {/* Textured Glowing Sun */}
       <mesh
+        ref={sunRef}
         onClick={(e) => {
           e.stopPropagation();
-          onPlanetClick({
-            title: isAligned ? '☀️ Grand Birthday Alignment' : '☀️ The Sun',
-            subtitle: formatCompact(date),
-            body: isAligned
-              ? 'Happy Birthday, Amuu! All 8 planets have aligned in your honor today.'
-              : 'The golden heart of our solar system.',
-          });
+          onSelectBody(
+            { type: 'sun', offset: 12 },
+            {
+              title: isAligned ? '☀️ Grand Birthday Alignment' : '☀️ The Sun',
+              subtitle: formatCompact(date),
+              body: isAligned
+                ? 'Happy Birthday, Amuu! All 8 planets have aligned in your honor today.'
+                : 'The golden heart of our solar system.',
+            }
+          );
         }}
         onPointerOver={() => (document.body.style.cursor = 'pointer')}
         onPointerOut={() => (document.body.style.cursor = 'auto')}
@@ -358,11 +403,14 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
             }}
             onClick={(e) => {
               e.stopPropagation();
-              onPlanetClick({
-                title: `🪐 ${planet.name}`,
-                subtitle: formatCompact(date),
-                body: planet.wish,
-              });
+              onSelectBody(
+                { type: 'planet', index: idx, offset: Math.max(2.6, planet.size * 3.6) },
+                {
+                  title: `🪐 ${planet.name}`,
+                  subtitle: formatCompact(date),
+                  body: planet.wish,
+                }
+              );
             }}
             onPointerOver={() => (document.body.style.cursor = 'pointer')}
             onPointerOut={() => (document.body.style.cursor = 'auto')}
@@ -390,11 +438,14 @@ const SolarSystem = ({ date, isAligned, onPlanetClick }) => {
                   position={[0.72, 0.08, 0]}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onPlanetClick({
-                      title: '🌙 The Moon (Lunar Phase Data)',
-                      subtitle: formatCompact(date),
-                      body: `Phase: ${moonData.phaseName}\nIllumination: ${moonData.fraction}%`,
-                    });
+                    onSelectBody(
+                      { type: 'planet', index: idx, offset: 2.6 },
+                      {
+                        title: '🌙 Earth & Moon',
+                        subtitle: formatCompact(date),
+                        body: `Phase: ${moonData.phaseName} (${moonData.fraction}%)`,
+                      }
+                    );
                   }}
                   onPointerOver={(e) => {
                     e.stopPropagation();
@@ -552,7 +603,7 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
   const pointsRef = useRef();
   const lineRef = useRef();
   const tulipAngleRef = useRef(0);
-  const count = 150;
+  const count = 126;
   const starTexture = useMemo(() => createGlowTexture(), []);
 
   useEffect(() => () => starTexture.dispose(), [starTexture]);
@@ -640,16 +691,6 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
         }
       }
     });
-
-    // Remaining 24 points (126..149): glowing 3D starlight halo around the bouquet
-    for (let i = 126; i < count; i++) {
-      const u = (i - 126) / (count - 126);
-      const angle = u * Math.PI * 2;
-      const r = 13 + Math.sin(u * Math.PI * 6) * 2.5;
-      tp[i * 3] = Math.cos(angle) * r;
-      tp[i * 3 + 1] = Math.sin(angle) * 9.5 + 1.0;
-      tp[i * 3 + 2] = centerZ + Math.sin(angle * 2) * 3.5;
-    }
 
     return tp;
   }, []);
@@ -770,6 +811,63 @@ const InteractiveStarField = ({ date, isFirstDate, isAmuuDate, isSettled, onStar
         />
       </points>
     </group>
+  );
+};
+
+// --- 🎥 Interactive Camera & Orbit Target Controller ---
+const CameraRig = ({ focusTarget, sunRef, planetRefs, controlsRef }) => {
+  const { camera } = useThree();
+  const desiredTarget = useMemo(() => new THREE.Vector3(), []);
+  const prevTarget = useRef(new THREE.Vector3(0, 0, 0));
+  const isTransitioning = useRef(false);
+
+  useEffect(() => {
+    isTransitioning.current = true;
+  }, [focusTarget]);
+
+  useFrame((_, delta) => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+
+    if (focusTarget?.type === 'sun' && sunRef.current) {
+      sunRef.current.getWorldPosition(desiredTarget);
+    } else if (focusTarget?.type === 'planet' && planetRefs.current[focusTarget.index]) {
+      planetRefs.current[focusTarget.index].getWorldPosition(desiredTarget);
+    } else {
+      desiredTarget.set(0, 0, 0);
+    }
+
+    if (isTransitioning.current) {
+      controls.target.lerp(desiredTarget, Math.min(1, delta * 4));
+      const offsetZ = focusTarget?.offset ?? 28;
+      const desiredCamPos = desiredTarget.clone().add(new THREE.Vector3(0, offsetZ * 0.2, offsetZ));
+      camera.position.lerp(desiredCamPos, Math.min(1, delta * 3.5));
+
+      if (controls.target.distanceTo(desiredTarget) < 0.15 && camera.position.distanceTo(desiredCamPos) < 0.4) {
+        isTransitioning.current = false;
+      }
+    } else if (focusTarget) {
+      // Follow moving planet smoothly without overriding user zoom/orbit
+      const moveDelta = desiredTarget.clone().sub(prevTarget.current);
+      controls.target.add(moveDelta);
+      camera.position.add(moveDelta);
+    }
+
+    prevTarget.current.copy(desiredTarget);
+    controls.update();
+  });
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      enableZoom={true}
+      enablePan={true}
+      minDistance={1.8}
+      maxDistance={120}
+      onStart={() => {
+        isTransitioning.current = false;
+      }}
+    />
   );
 };
 
@@ -967,6 +1065,10 @@ export default function CelestialTimeline() {
 
   const navigate = useNavigate();
   const { stopAudio } = useGlobalAudio();
+  const [focusTarget, setFocusTarget] = useState(null);
+  const sunRef = useRef();
+  const planetRefs = useRef([]);
+  const controlsRef = useRef();
 
   useEffect(() => {
     stopAudio();
@@ -1061,17 +1163,38 @@ export default function CelestialTimeline() {
         </h2>
       </div>
 
-      <Canvas camera={{ position: [0, 0, 40], fov: 45 }}>
+      <Canvas camera={{ position: [0, 0, 28], fov: 45 }}>
         <Suspense fallback={null}>
-          <OrbitControls enableZoom={true} enablePan={false} maxDistance={70} minDistance={15} />
+          <CameraRig
+            focusTarget={focusTarget}
+            sunRef={sunRef}
+            planetRefs={planetRefs}
+            controlsRef={controlsRef}
+          />
           <Stars radius={150} depth={50} count={6000} factor={4.5} saturation={0.3} fade speed={1} />
           <Sparkles position={[0, 0, -20]} count={140} scale={[55, 32, 20]} size={2.6} speed={0.35} color="#fda4af" />
           <Sparkles position={[0, 0, -25]} count={100} scale={[60, 35, 25]} size={2.2} speed={0.25} color="#fde68a" />
           <NebulaDust />
           <ShootingStars />
-          <SolarSystem date={date} isAligned={isBirthdayAligned} onPlanetClick={setActiveTooltip} />
+          <SolarSystem
+            date={date}
+            isAligned={isBirthdayAligned}
+            sunRef={sunRef}
+            planetRefs={planetRefs}
+            onSelectBody={(target, tooltip) => {
+              setFocusTarget(target);
+              setActiveTooltip(tooltip);
+            }}
+          />
           <directionalLight position={[50, 20, 30]} intensity={2.5} color="#ffffff" />
           <ambientLight intensity={1.5} color="#ffffff" />
+          <RealisticMoonMain
+            date={date}
+            onMoonClick={(tooltip) => {
+              setFocusTarget(null);
+              setActiveTooltip(tooltip);
+            }}
+          />
           <InteractiveStarField
             date={date}
             isFirstDate={isFirstDate}
@@ -1081,6 +1204,18 @@ export default function CelestialTimeline() {
           />
         </Suspense>
       </Canvas>
+
+      {focusTarget && (
+        <button
+          onClick={() => {
+            setFocusTarget(null);
+            setActiveTooltip(null);
+          }}
+          className="absolute top-16 left-6 md:top-20 px-4 py-2 rounded-full bg-black/60 border border-amber-400/40 text-amber-200 text-[10px] tracking-[0.2em] uppercase hover:bg-amber-400/20 transition-all z-30 cursor-pointer backdrop-blur-md"
+        >
+          🌙 Back to Moon
+        </button>
+      )}
 
       <AnimatePresence>
         {activeTooltip && (
